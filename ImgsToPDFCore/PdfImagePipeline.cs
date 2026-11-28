@@ -89,7 +89,7 @@ namespace ImgsToPDF.Core {
 
         public static long GetFastJpegQuality() {
             try {
-                int q = CSGlobal.luaConfig != null ? CSGlobal.luaConfig.FastQuality : 0;
+                int q = CSGlobal.LuaConfig != null ? CSGlobal.LuaConfig.FastQuality : 0;
                 if (q >= 1 && q <= 100) {
                     return q;
                 }
@@ -109,7 +109,7 @@ namespace ImgsToPDF.Core {
         /// </summary>
         public static int? GetFlateLevel() {
             try {
-                int level = CSGlobal.luaConfig != null ? CSGlobal.luaConfig.FlateLevel : 0;
+                int level = CSGlobal.LuaConfig != null ? CSGlobal.LuaConfig.FlateLevel : 0;
                 return level is >= 1 and <= 9 ? level : null;
             }
             catch {

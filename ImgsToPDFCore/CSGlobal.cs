@@ -32,7 +32,7 @@ namespace ImgsToPDF.Core {
         /// 排版/写出等必然晚于 PreProcess 的路径请使用 <see cref="RequireConfig"/>,使未初始化问题
         /// 以可读错误呈现,而不是散落各处的 NullReferenceException。
         /// </summary>
-        public static IConfig? luaConfig {
+        public static IConfig? LuaConfig {
             get => _luaConfig;
             set {
                 _luaConfig = value;
