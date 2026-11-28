@@ -23,9 +23,14 @@ namespace ImgsToPDF.Core {
         /// 解码期旋转必然要重新编码，会带来画质损失与体积膨胀。
         /// </summary>
         public sealed class PageImage {
-            public iTextSharp.text.Image Image;
+            /// <summary>iTextSharp 图像对象。构造期强制注入并保持只读,杜绝未初始化或中途替换。</summary>
+            public readonly iTextSharp.text.Image Image;
             /// <summary>EXIF Orientation，1 表示无需变换（方向已在解码期烘焙进位图时同样为 1）。</summary>
             public ushort Orientation = 1;
+
+            public PageImage(iTextSharp.text.Image image) {
+                Image = image;
+            }
 
             /// <summary>应用 EXIF 方向之后的显示宽度。</summary>
             public float Width => ImageExif.SwapsAxes(Orientation) ? Image.PlainHeight : Image.PlainWidth;
@@ -176,7 +181,7 @@ namespace ImgsToPDF.Core {
 
             if (fastFlag || hasAlpha) {
                 using var bitmap = DecodeWebPBitmap(webp, rawWebP, orientation);
-                return new PageImage { Image = GetImageInstance(bitmap, fastFlag) };
+                return new PageImage(GetImageInstance(bitmap, fastFlag));
             }
 
             int stride = checked(width * 3);
@@ -189,8 +194,7 @@ namespace ImgsToPDF.Core {
                 image.CompressionLevel = level;
             }
 
-            return new PageImage {
-                Image = image,
+            return new PageImage(image) {
                 Orientation = orientation
             };
         }
@@ -249,7 +253,7 @@ namespace ImgsToPDF.Core {
                 }
 
                 var jpegBytes = CompressToJpeg(img, quality);
-                return new PageImage { Image = iTextSharp.text.Image.GetInstance(jpegBytes) };
+                return new PageImage(iTextSharp.text.Image.GetInstance(jpegBytes));
             }
 
             // --- 未开启 fastFlag：无损直通方案 ---
@@ -260,8 +264,7 @@ namespace ImgsToPDF.Core {
             // JPEG 为字节直通（DCTDecode），源文件与 PDF 内嵌流逐字节一致，真正 0 损耗；
             // PNG/GIF/BMP/TIFF 会被解码后用 Deflate 重新压缩（FlateDecode），同样无损（像素不变），
             // 但不是字节直通，需要一次解码 + 一次重编码，因此只有 JPEG 走的是"极速嵌入"路径。
-            return new PageImage {
-                Image = iTextSharp.text.Image.GetInstance(imagePath),
+            return new PageImage(iTextSharp.text.Image.GetInstance(imagePath)) {
                 Orientation = exifOrientation
             };
         }

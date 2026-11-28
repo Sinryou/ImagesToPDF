@@ -24,7 +24,21 @@ namespace ImgsToPDF.Core {
         ];
         public static readonly LuaEnv luaEnv = new();
         #endregion
-        public static IConfig luaConfig;
+        /// <summary>
+        /// Lua 配置对象。时序性为 null:仅在 PreProcess 之前的窗口期(含 PreProcess 抛异常时)为 null。
+        /// 排版/写出等必然晚于 PreProcess 的路径请使用 <see cref="RequireConfig"/>,使未初始化问题
+        /// 以可读错误呈现,而不是散落各处的 NullReferenceException。
+        /// </summary>
+        public static IConfig? luaConfig;
+
+        /// <summary>
+        /// 取已初始化的 Lua 配置;尚未初始化时抛出可读异常。
+        /// 供 PreProcess 之后的固定调用链(PdfComposer/PdfImagePipeline 排版写出路径)使用。
+        /// </summary>
+        public static IConfig RequireConfig() {
+            return luaConfig ?? throw new InvalidOperationException(
+                "Lua config has not been initialized; PreProcess must run before PDF generation.");
+        }
 
         /// <summary>
         /// 当前是否由 GUI（父进程）拉起。
@@ -50,7 +64,7 @@ namespace ImgsToPDF.Core {
         /// <summary>
         /// 供看门狗或标准输入读取线程投递接收到的行。传入 null 表示 EOF（管道关闭）。
         /// </summary>
-        public static void DeliverStdinLine(string line) {
+        public static void DeliverStdinLine(string? line) {
             if (line == null) {
                 _stdinLineQueue.CompleteAdding();
                 return;
@@ -66,9 +80,9 @@ namespace ImgsToPDF.Core {
         }
 
         /// <summary>
-        /// 阻塞等待下一行标准输入（带超时与取消感知）。
+        /// 阻塞等待下一行标准输入（带超时与取消感知）。返回 null 表示超时或队列已关闭（EOF）。
         /// </summary>
-        public static string WaitForStdinLine(TimeSpan timeout) {
+        public static string? WaitForStdinLine(TimeSpan timeout) {
             try {
                 if (_stdinLineQueue.TryTake(out string line, (int)timeout.TotalMilliseconds)) {
                     return line;

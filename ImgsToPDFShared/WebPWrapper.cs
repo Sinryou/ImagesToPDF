@@ -38,13 +38,13 @@ namespace WebPWrapper {
         #region | Public Decode Functions |
         /// <summary>Decode a WebP image</summary>
         /// <param name="rawWebP">The data to uncompress</param>
-        /// <returns>Bitmap with the WebP image</returns>
-        public Bitmap Decode(byte[] rawWebP) {
+        /// <returns>Bitmap with the WebP image; null 仅在数据为空时返回,正常解码失败会直接抛异常</returns>
+        public Bitmap? Decode(byte[] rawWebP) {
             if (rawWebP == null || rawWebP.Length == 0)
                 return null;
 
-            Bitmap bmp = null;
-            BitmapData bmpData = null;
+            Bitmap? bmp = null;
+            BitmapData? bmpData = null;
             GCHandle pinnedWebP = GCHandle.Alloc(rawWebP, GCHandleType.Pinned);
             bool success = false;
 

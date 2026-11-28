@@ -42,8 +42,9 @@ namespace ImgsToPDF {
 
         /// <summary>
         /// 加载单张图片用于缩略图预览生成。常规格式通过 GDI+ 流式加载，WebP 格式通过 libwebp + ImageExif 加载并纠正旋转。
+        /// 返回 null 表示该文件是 0 字节/非法 WebP,调用方应跳过并尝试下一张。
         /// </summary>
-        public static Image LoadPreviewImage(string imagepath) {
+        public static Image? LoadPreviewImage(string imagepath) {
             // 提取扩展名局部变量，避免多次解析路径字符串
             string ext = Path.GetExtension(imagepath);
 
@@ -111,7 +112,7 @@ namespace ImgsToPDF {
         /// Properties.Resources.* 每次访问都会反序列化生成新的 Bitmap 实例，
         /// 因此与动态生成的缩略图一样，在被替换或窗体销毁时都应及时 Dispose。
         /// </summary>
-        public static void ReplaceImage(PictureBox pictureBox, Image newImage) {
+        public static void ReplaceImage(PictureBox pictureBox, Image? newImage) {
             Image oldImage = pictureBox.Image;
             if (ReferenceEquals(oldImage, newImage)) {
                 return;

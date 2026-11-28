@@ -11,7 +11,8 @@ namespace ImgsToPDF.Core {
         /// </summary>
         private class Options {
             [Option('d', "dir-path", Required = true, HelpText = "图片所在的文件夹路径。")]
-            public string DirectoryPath { get; set; }
+            // CommandLineParser 在解析成功后经反射填充(Required=true);null! 显式声明该时序
+            public string DirectoryPath { get; set; } = null!;
 
             [Option('l', "layout", Required = false, HelpText = "页面布局：Single 单页输出、DuplexLeftToRight 双页左至右、DuplexRightToLeft 双页右至左；也接受对应数值 0/1/2。")]
             public Layout Layout { get; set; }
@@ -161,7 +162,7 @@ namespace ImgsToPDF.Core {
         /// 只认本次新写出的文件（比较写入时间），避免被上一次遗留的旧 PDF 蒙混过关。
         /// </summary>
         private static void VerifyPdfGenerated(DateTime startedUtc) {
-            string expectedPath;
+            string? expectedPath;
             try {
                 expectedPath = CSGlobal.luaConfig?.PathToSave();
             }

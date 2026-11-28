@@ -13,6 +13,10 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <Deterministic>true</Deterministic>
+    <!-- 可空引用类型:NRT 为纯编译期检查,编译器自动内嵌标记属性,net48 运行时零依赖、零行为变化。
+         WarningsAsErrors 仅把 nullable 类别警告升级为错误以防回退,其余警告不受影响。 -->
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>nullable</WarningsAsErrors>
     <PublishUrl>publish\</PublishUrl>
     <Install>true</Install>
     <InstallFrom>Disk</InstallFrom>

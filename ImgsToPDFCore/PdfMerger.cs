@@ -15,8 +15,8 @@ namespace ImgsToPDF.Core {
         /// 合并PDF文件
         /// </summary>
         /// <param name="inFiles">待合并文件列表</param>
-        /// <param name="outFile">合并生成的文件名称</param>
-        public static void PdfMerge(List<string> inFiles, string outFile) {
+        /// <param name="outFile">合并生成的文件名称;可为 null(Lua 侧输出名未就绪时为 nil),交由 AtomicFileWriter 上报失败</param>
+        public static void PdfMerge(List<string> inFiles, string? outFile) {
             CSGlobal.ThrowIfCancelled();
             inFiles.Sort(StringLenComparer.Instance);
             AtomicFileWriter.WriteToFile(outFile, stream => {
@@ -45,7 +45,7 @@ namespace ImgsToPDF.Core {
             });
         }
 
-        public static void PdfMergeWithHierarchicalOutlines(List<string> inFiles, string outFile) {
+        public static void PdfMergeWithHierarchicalOutlines(List<string> inFiles, string? outFile) {
             CSGlobal.ThrowIfCancelled();
             inFiles.Sort(StringLenComparer.Instance);
 
@@ -179,7 +179,7 @@ namespace ImgsToPDF.Core {
         /// （旧实现用"第一次遇到该文件夹时的当前页"作锚点，排序把无数字目录排到前面时，
         /// 父文件夹书签会指到子文件夹的起始页，点进去完全不是那个章节。）
         /// </summary>
-        public static void PdfMergeWithDeepOutlines(List<string> inFiles, string outFile, string rootPath) {
+        public static void PdfMergeWithDeepOutlines(List<string> inFiles, string? outFile, string rootPath) {
             CSGlobal.ThrowIfCancelled();
             inFiles.Sort(StringLenComparer.Instance);
             string root = NormalizeDir(rootPath);

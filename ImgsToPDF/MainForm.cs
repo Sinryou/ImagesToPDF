@@ -30,6 +30,14 @@ namespace ImgsToPDF {
                 System.Threading.Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.CurrentCulture;
             }
 
+            // 版式选项在构造函数中初始化:CurrentUICulture 已在此前设置完毕,读取 Strings.* 得到的文案正确;
+            // 相比在 MainForm_Load 中赋值,可让 NRT 确认字段在任何读取点之前必然已完成初始化
+            _layoutChoices = [
+                (Strings.Single, Shared.Layout.Single),
+                (Strings.Duplex, Shared.Layout.DuplexLeftToRight),
+                (Strings.DuplexRightToLeft, Shared.Layout.DuplexRightToLeft)
+            ];
+
             this.StartPosition = FormStartPosition.CenterScreen; // 窗口居中
 
             InitializeComponent();
@@ -53,11 +61,6 @@ namespace ImgsToPDF {
             }
             FolderImg.BringToFront();
             MsgLabel.ForeColor = Color.Blue;
-            _layoutChoices = [
-                (Strings.Single, Shared.Layout.Single),
-                (Strings.Duplex, Shared.Layout.DuplexLeftToRight),
-                (Strings.DuplexRightToLeft, Shared.Layout.DuplexRightToLeft)
-            ];
             generateModeBox.Items.AddRange([.. _layoutChoices.Select(choice => choice.Display)]);
             generateModeBox.SelectedIndex = 0;
 
@@ -93,7 +96,7 @@ namespace ImgsToPDF {
         /// 选中项直接取 Value 作为 -l 参数传给 Core，
         /// 不再把 SelectedIndex 当枚举数值使用（顺序与数值解耦，仅存在这一处映射）。
         /// 注意：Control.Layout 是继承的事件，此处须用全限定名 ImgsToPDF.Shared.Layout 消除遮蔽。
-        /// 在 MainForm_Load 中初始化，确保读取 Strings.* 时 UI 文化已就绪。
+        /// 在构造函数中初始化（文化设置位于构造函数最前，Strings.* 取值已就绪）。
         /// </summary>
         private (string Display, Shared.Layout Value)[] _layoutChoices;
 
@@ -179,7 +182,7 @@ namespace ImgsToPDF {
         private void SetSelection(SelectionState selection) {
             _selection = selection ?? SelectionState.Empty;
 
-            (string text, string toolTip) = _selection.Describe();
+            (string? text, string? toolTip) = _selection.Describe();
             PathLabel.Text = text;
             _pathToolTip.SetToolTip(PathLabel, toolTip);
 
@@ -236,8 +239,9 @@ namespace ImgsToPDF {
 
         /// <summary>
         /// 切换文件夹角标的显示与隐藏，避免无角标时透明控件覆盖底层导致穿透失效或拦截点击。
+        /// 传入 null 表示隐藏角标。
         /// </summary>
-        private void SetFolderOverlay(Image image) {
+        private void SetFolderOverlay(Image? image) {
             ImagePreviewHelper.ReplaceImage(FolderImg, image);
             FolderImg.Visible = image != null;
         }
@@ -251,7 +255,7 @@ namespace ImgsToPDF {
             var selection = SelectionState.FromPath(directoryPath);
 
             if (selection.IsRealDirectory) {
-                Bitmap preview = null;
+                Bitmap? preview = null;
                 IEnumerable<string> imagepaths = Directory.EnumerateFiles(directoryPath)
                     .Where(p => ImageContracts.ImageExtensions.Contains(Path.GetExtension(p)));
                 foreach (var imagepath in imagepaths) {
@@ -298,7 +302,7 @@ namespace ImgsToPDF {
             imageFiles.Sort(FolderScanner.NaturalPathComparer.Instance);
 
             // 获取第一张可读图片生成高清缩略图
-            Bitmap preview = null;
+            Bitmap? preview = null;
             foreach (var imagepath in imageFiles) {
                 try {
                     using var img = ImagePreviewHelper.LoadPreviewImage(imagepath);
@@ -389,11 +393,17 @@ namespace ImgsToPDF {
                 return;
             }
 
-            string manifestPath = null;
+            string? manifestPath = null;
             string targetPathForCore;
             string displayTargetPath;
 
             if (selection.IsImageMerge || selection.IsPdfMerge) {
+                // 合并模式下 Files 恒非空(构造器保证);编译器无法跨 Mode 属性推断该关联,
+                // 此处显式守卫以完成可空性闭环
+                if (selection.Files is not { Count: > 0 }) {
+                    return;
+                }
+
                 // 合并模式：写临时清单交给 Core，输出名与既有命名保持一致
                 // （图片合并 = 首个文件所在目录名.pdf；PDF 合并 = 首个文件所在目录名_Merged.pdf）
                 string firstFile = selection.Files[0];
@@ -415,6 +425,11 @@ namespace ImgsToPDF {
                 targetPathForCore = manifestPath;
             }
             else {
+                // 路径模式下 TargetPath 恒非空(IsStartable 已确保);显式守卫以完成可空性闭环
+                if (selection.TargetPath is not { Length: > 0 }) {
+                    return;
+                }
+
                 // 目录/压缩包模式：路径原样传给 Core
                 targetPathForCore = selection.TargetPath;
                 displayTargetPath = selection.TargetPath;
@@ -507,7 +522,7 @@ namespace ImgsToPDF {
         /// </summary>
         /// <param name="archivePath">需要解压的压缩包路径</param>
         /// <returns>用户输入的密码；若用户取消或窗体关闭则返回 null</returns>
-        private async Task<string> PromptPasswordOnUiAsync(string archivePath) {
+        private async Task<string?> PromptPasswordOnUiAsync(string archivePath) {
             if (_isClosing || this.IsDisposed) {
                 return null;
             }
@@ -518,7 +533,7 @@ namespace ImgsToPDF {
                     return null;
                 }
 
-                var tcs = new TaskCompletionSource<string>();
+                var tcs = new TaskCompletionSource<string?>();
                 if (this.InvokeRequired) {
                     try {
                         this.BeginInvoke(new Action(() => {
@@ -707,7 +722,7 @@ namespace ImgsToPDF {
         /// 筛选器用的扩展名由调用方传入（图片侧来自 <see cref="ImageContracts"/>），
         /// 避免对话框允许选择的类型与 Core 实际支持的类型各自维护、逐渐漂移。
         /// </summary>
-        private static List<string> PickFiles(string title, string filterLabel, params string[] extensions) {
+        private static List<string>? PickFiles(string title, string filterLabel, params string[] extensions) {
             // 排序只是为了筛选器里的通配符顺序稳定，与文件本身的排序无关
             string pattern = string.Join(";", extensions
                 .OrderBy(ext => ext, StringComparer.OrdinalIgnoreCase)
@@ -735,7 +750,7 @@ namespace ImgsToPDF {
         private void ChooseImagesToolStripMenuItem_Click(object sender, EventArgs e) {
             if (_isProcessing) return;
 
-            List<string> files = PickFiles(
+            List<string>? files = PickFiles(
                 Strings.SelectImages,
                 Strings.ImageFile,
                 [.. ImageContracts.ImageExtensions]);
@@ -751,7 +766,7 @@ namespace ImgsToPDF {
         private void ChoosePDFsToolStripMenuItem_Click(object sender, EventArgs e) {
             if (_isProcessing) return;
 
-            List<string> files = PickFiles(Strings.SelectPdfs, Strings.PdfFile, ".pdf");
+            List<string>? files = PickFiles(Strings.SelectPdfs, Strings.PdfFile, ".pdf");
             if (files == null) return;
 
             ChoosePdfsAction(files);
@@ -783,7 +798,9 @@ namespace ImgsToPDF {
             /// <summary>无选择状态（启动初始态、清除后）。</summary>
             public static readonly SelectionState Empty = new(SelectionMode.None, null, null);
 
-            private SelectionState(SelectionMode mode, string targetPath, IReadOnlyList<string> files) {
+            // TargetPath 与 Files 按模式互斥可空:Path 模式只有 TargetPath、合并模式只有 Files,
+            // 另一载荷恒为 null。消费方必须按 Mode 分支后访问(NRT 会强制面对该关联)。
+            private SelectionState(SelectionMode mode, string? targetPath, IReadOnlyList<string>? files) {
                 Mode = mode;
                 TargetPath = targetPath;
                 Files = files;
@@ -793,10 +810,10 @@ namespace ImgsToPDF {
             public SelectionMode Mode { get; }
 
             /// <summary>路径模式下的目标路径；合并模式下为 null（标签文本是展示用派生值，不再是状态）。</summary>
-            public string TargetPath { get; }
+            public string? TargetPath { get; }
 
             /// <summary>合并模式下的文件列表（已排序、非空）；其它模式为 null。</summary>
-            public IReadOnlyList<string> Files { get; }
+            public IReadOnlyList<string>? Files { get; }
 
             public static SelectionState FromPath(string path) {
                 return new(SelectionMode.Path, path, null);
@@ -835,8 +852,9 @@ namespace ImgsToPDF {
             /// <summary>
             /// 计算路径标签的显示文本与悬停提示（纯派生视图，不写任何控件）。
             /// 路径模式原样显示路径；合并模式单文件显示完整路径，多文件显示「[N 项] 目录名」。
+            /// 无选择时两个分量均为 null。
             /// </summary>
-            public (string Text, string ToolTip) Describe() {
+            public (string? Text, string? ToolTip) Describe() {
                 return Mode switch {
                     SelectionMode.Path => (TargetPath, TargetPath),
                     SelectionMode.ImageMerge => DescribeFileList(Strings.SelectedImagesCount, "[{0} Images] {1}", "image"),
@@ -846,7 +864,12 @@ namespace ImgsToPDF {
             }
 
             /// <summary>合并模式的标签与悬停提示文案。</summary>
-            private (string Text, string ToolTip) DescribeFileList(string countPattern, string fallbackPattern, string kind) {
+            private (string? Text, string? ToolTip) DescribeFileList(string countPattern, string fallbackPattern, string kind) {
+                // 合并模式下 Files 恒非空(构造器保证);显式守卫以完成可空性闭环
+                if (Files is not { Count: > 0 }) {
+                    return (null, null);
+                }
+
                 string firstFile = Files[0];
                 string dir = Path.GetDirectoryName(firstFile);
                 string dirName = Path.GetFileName(dir);

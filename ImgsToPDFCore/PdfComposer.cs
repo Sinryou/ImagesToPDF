@@ -48,7 +48,7 @@ namespace ImgsToPDF.Core {
         /// 未开启 --fast 时原始字节（JPEG 等）无损直通，EXIF 方向也只在此处应用一次，无需重新编码。
         /// </summary>
         public static void AddPage(Document document, PdfWriter writer, PdfImagePipeline.PageImage pageImage) {
-            var pageSizeToSave = CSGlobal.luaConfig.PageSizeToSave;
+            var pageSizeToSave = CSGlobal.RequireConfig().PageSizeToSave;
             float imageWidth = pageImage.Width;
             float imageHeight = pageImage.Height;
 
@@ -80,7 +80,7 @@ namespace ImgsToPDF.Core {
         /// 且必然经历一次重新编码（画质损失 + 体积膨胀）。这里两张图各自按自身编码放置。
         /// </summary>
         public static void AddDuplexPage(Document document, PdfWriter writer, PdfImagePipeline.PageImage left, PdfImagePipeline.PageImage right) {
-            var pageSizeToSave = CSGlobal.luaConfig.PageSizeToSave;
+            var pageSizeToSave = CSGlobal.RequireConfig().PageSizeToSave;
 
             float leftWidth = left.Width;
             float leftHeight = left.Height;
@@ -152,7 +152,7 @@ namespace ImgsToPDF.Core {
                 return;   // 不存在文件夹则直接结束执行（保持原行为：不生成任何文件）
             }
             // 零页时补一页空白页，保持原有行为
-            WriteDocument(CSGlobal.luaConfig.PathToSave(), layout, fastFlag, [CollectSortedImagePaths(directoryPath)], blankPageWhenEmpty: true);
+            WriteDocument(CSGlobal.RequireConfig().PathToSave(), layout, fastFlag, [CollectSortedImagePaths(directoryPath)], blankPageWhenEmpty: true);
         }
 
         /// <summary>
@@ -179,7 +179,7 @@ namespace ImgsToPDF.Core {
             if (folders.Count == 0) {
                 return 0;
             }
-            return WriteDocument(CSGlobal.luaConfig.PathToSave(), layout, fastFlag, folders, blankPageWhenEmpty: false);
+            return WriteDocument(CSGlobal.RequireConfig().PathToSave(), layout, fastFlag, folders, blankPageWhenEmpty: false);
         }
 
         /// <summary>
@@ -196,14 +196,15 @@ namespace ImgsToPDF.Core {
                 CommonUtils.ReportFailure("No valid existing image file was found; no PDF was generated.");
                 return 0;
             }
-            return WriteDocument(CSGlobal.luaConfig.PathToSave(), layout, fastFlag, [validImages], blankPageWhenEmpty: false);
+            return WriteDocument(CSGlobal.RequireConfig().PathToSave(), layout, fastFlag, [validImages], blankPageWhenEmpty: false);
         }
 
         /// <summary>
         /// 写出一份 PDF 并返回写入的页数（失败返回 0）。
         /// folders 的每个元素是一个文件夹内已排好序的图片列表，按顺序逐页写入。
+        /// pathToSave 可为 null（Lua 的 PathToSave() 返回 nil 时），交由 AtomicFileWriter 统一上报失败。
         /// </summary>
-        public static int WriteDocument(string pathToSave, Layout layout, bool fastFlag, List<List<string>> folders, bool blankPageWhenEmpty) {
+        public static int WriteDocument(string? pathToSave, Layout layout, bool fastFlag, List<List<string>> folders, bool blankPageWhenEmpty) {
             int pages = 0;
             bool ok = AtomicFileWriter.WriteToFile(pathToSave, fs => {
                 var document = new Document(PageSize.A4, 0, 0, 0, 0);
@@ -316,7 +317,7 @@ namespace ImgsToPDF.Core {
         private StringLenComparer() { }
 
         public int Compare(string x, string y) {
-            return CSGlobal.luaConfig.FilePathComparer(x, y);
+            return CSGlobal.RequireConfig().FilePathComparer(x, y);
         }
     }
 }

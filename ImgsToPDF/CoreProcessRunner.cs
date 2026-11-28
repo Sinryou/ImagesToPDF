@@ -70,7 +70,7 @@ namespace ImgsToPDF {
         /// 警告（退出码为 0 但 stderr 有内容）：例如个别图片解码失败被跳过，PDF 本身已生成。
         /// 两种情况都会带上对应的目录/压缩包路径，并发处理多个目录时才能定位是谁出的问题。
         /// </summary>
-        public static void CollectProcessResult(string targetPath, string stderr, int exitCode, ConcurrentQueue<string> failureQueue, ConcurrentQueue<string> warningQueue) {
+        public static void CollectProcessResult(string targetPath, string? stderr, int exitCode, ConcurrentQueue<string> failureQueue, ConcurrentQueue<string> warningQueue) {
             string detail = stderr == null ? string.Empty : stderr.Trim();
             if (exitCode != 0) {
                 if (detail.Length == 0) {
@@ -94,8 +94,8 @@ namespace ImgsToPDF {
             bool fastMode,
             bool merge,
             Layout layout,
-            string displayTargetPath,
-            Func<string, Task<string>> promptPasswordAsync,
+            string? displayTargetPath,
+            Func<string, Task<string?>>? promptPasswordAsync,
             Func<bool> isCancelled) {
 
             var fileName = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Core", "ImgsToPDFCore.exe");
@@ -144,12 +144,12 @@ namespace ImgsToPDF {
         /// </summary>
         /// <param name="fileName">需要运行的指令</param>
         /// <param name="args">命令行参数列表</param>
-        /// <param name="promptPasswordAsync">密码输入交互回调</param>
+        /// <param name="promptPasswordAsync">密码输入交互回调;返回 null 表示用户取消输入</param>
         /// <returns>元组：(stdout: 标准输出, stderr: 标准错误, exitCode: 进程退出码)</returns>
         public static async Task<(string stdout, string stderr, int exitCode)> RunProcessAsync(
             string fileName,
             string[] args,
-            Func<string, Task<string>> promptPasswordAsync) {
+            Func<string, Task<string?>>? promptPasswordAsync) {
 
             using Process p = new();
             p.StartInfo.FileName = fileName;
@@ -186,7 +186,7 @@ namespace ImgsToPDF {
                         }
                         if (line.StartsWith(IpcContracts.ReqPasswordPrefix, StringComparison.Ordinal)) {
                             string archivePath = line.Substring(IpcContracts.ReqPasswordPrefix.Length);
-                            string password = promptPasswordAsync != null ? await promptPasswordAsync(archivePath) : null;
+                            string? password = promptPasswordAsync != null ? await promptPasswordAsync(archivePath) : null;
                             try {
                                 if (password != null) {
                                     byte[] bytes = Encoding.UTF8.GetBytes(password);

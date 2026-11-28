@@ -59,10 +59,11 @@ namespace ImgsToPDF.Core {
         /// <summary>
         /// 枚举压缩包内的文件条目。Entries 每枚举一次就会重新解析一次压缩包，
         /// 因此只物化一次，后面判空、查加密、解压都复用这一份。
+        /// 返回 false 时两个 out 参数无意义（调用方不得读取），以空值占位保证非空契约。
         /// </summary>
         private static bool TryGetFileEntries(IArchive archive, out List<IArchiveEntry> entries, out string error, out bool isPasswordRequired) {
-            entries = null;
-            error = null;
+            entries = [];
+            error = string.Empty;
             isPasswordRequired = false;
             try {
                 entries = [.. archive.Entries.Where(e => !e.IsDirectory)];
@@ -84,7 +85,7 @@ namespace ImgsToPDF.Core {
         /// 而不是像原先那样只返回 false 把原因丢掉（上层只能猜成"密码为空或错误"）。
         /// </summary>
         private static bool ExtraArchive(IReadOnlyList<IArchiveEntry> entries, string outFileDirectory, out string error, out bool isPasswordRequired) {
-            error = null;
+            error = string.Empty;   // 失败路径必然覆写;成功路径调用方不读取
             isPasswordRequired = false;
             try {
                 Directory.CreateDirectory(outFileDirectory);
@@ -113,8 +114,8 @@ namespace ImgsToPDF.Core {
         /// 打开压缩包；文件不存在、格式不受支持（OpenArchive 返回 null）或打开异常时返回 null，
         /// 并通过 error 给出原因（若遇到头部加密无法打开，isPasswordRequired 将被置为 true）。
         /// </summary>
-        private static IArchive TryOpenArchive(string fromFilePath, ReaderOptions options, out string error, out bool isPasswordRequired) {
-            error = null;
+        private static IArchive? TryOpenArchive(string fromFilePath, ReaderOptions? options, out string error, out bool isPasswordRequired) {
+            error = string.Empty;   // 失败路径必然覆写;成功路径调用方不读取
             isPasswordRequired = false;
             if (string.IsNullOrEmpty(fromFilePath)) {
                 error = "no archive path was provided";
@@ -252,7 +253,7 @@ namespace ImgsToPDF.Core {
         /// 若由命令行直接运行，在控制台中提示输入密码（支持终端掩码输入）。
         /// 返回 null 或空字符串表示用户取消或未提供密码。
         /// </summary>
-        public static string PromptPassword(string archivePath) {
+        public static string? PromptPassword(string archivePath) {
             CSGlobal.ThrowIfCancelled();
             if (!CSGlobal.IsGuiMode) {
                 return PromptConsolePassword(archivePath);
@@ -263,10 +264,11 @@ namespace ImgsToPDF.Core {
             Console.Out.Flush();
 
             // 等待 GUI 回传（最长等待 10 分钟）
-            string response = CSGlobal.WaitForStdinLine(TimeSpan.FromMinutes(10));
+            string? response = CSGlobal.WaitForStdinLine(TimeSpan.FromMinutes(10));
             CSGlobal.ThrowIfCancelled();
 
-            if (string.IsNullOrEmpty(response) || response == IpcContracts.CancelToken) {
+            // null 比较同时完成可空性收敛:response 已知非空,后续可直接解引用
+            if (response == null || response.Length == 0 || response == IpcContracts.CancelToken) {
                 return null;
             }
 
@@ -290,8 +292,9 @@ namespace ImgsToPDF.Core {
         /// 在终端/控制台提示用户输入密码。
         /// 若处于非重定向的交互式控制台，支持 '*' 掩码输入、退格修正及 Enter 提交。
         /// 若输入被重定向（如自动化脚本/管道），回退到 Console.ReadLine()。
+        /// 返回 null 表示用户取消（Escape）或输入流已结束。
         /// </summary>
-        private static string PromptConsolePassword(string archivePath) {
+        private static string? PromptConsolePassword(string archivePath) {
             CSGlobal.ThrowIfCancelled();
             string archiveName = Path.GetFileName(archivePath);
 
@@ -328,18 +331,20 @@ namespace ImgsToPDF.Core {
         }
 
         /// <summary>
-        /// 图片清单解析结果
+        /// 图片清单解析结果。OutputDir/PdfFileName 允许为 null:
+        /// 极端路径形态(如 #OUTPUT: 指向盘符根)下 Path.GetDirectoryName 会返回 null,
+        /// 由调用方(config.lua)以 nil 语义自然处理(PathToSave 届时返回 nil)。
         /// </summary>
         public class ManifestData {
-            public string OutputDir { get; set; }
-            public string PdfFileName { get; set; }
-            public string[] ImagePaths { get; set; }
+            public string? OutputDir { get; set; }
+            public string? PdfFileName { get; set; }
+            public string[] ImagePaths { get; set; } = [];
         }
 
         /// <summary>
         /// 检查指定路径是否为图片清单文件（.txt 或 .list 格式且文件存在）
         /// </summary>
-        public static bool IsManifestFile(string path) {
+        public static bool IsManifestFile(string? path) {
             if (string.IsNullOrEmpty(path)) return false;
             try {
                 if (!File.Exists(path)) return false;
@@ -357,8 +362,9 @@ namespace ImgsToPDF.Core {
         /// 支持通过 #OUTPUT: 自定义目标输出 PDF 路径；
         /// 其余非空、非以 # 开头的行视为图片绝对路径。
         /// 若未显式指定 #OUTPUT:，则以首张图片所在目录名作为 PDF 文件名。
+        /// 解析失败或清单中无有效图片时返回 null。
         /// </summary>
-        public static ManifestData ParseManifest(string manifestPath) {
+        public static ManifestData? ParseManifest(string manifestPath) {
             if (!IsManifestFile(manifestPath)) return null;
 
             string[] lines;
@@ -370,11 +376,12 @@ namespace ImgsToPDF.Core {
                 return null;
             }
 
-            string customOutput = null;
+            string? customOutput = null;
             var images = new List<string>();
 
             foreach (var rawLine in lines) {
-                var line = rawLine?.Trim();
+                // ReadAllLines 保证元素非 null,无需 null 条件运算符(其返回类型会扩散可空性)
+                var line = rawLine.Trim();
                 if (string.IsNullOrEmpty(line)) continue;
 
                 if (line.StartsWith(IpcContracts.ManifestOutputPrefix, StringComparison.OrdinalIgnoreCase)) {

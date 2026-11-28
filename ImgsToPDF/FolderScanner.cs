@@ -18,7 +18,8 @@ namespace ImgsToPDF {
         /// </summary>
         public sealed class NaturalPathComparer : IComparer<string> {
             public static readonly NaturalPathComparer Instance = new();
-            public int Compare(string x, string y) {
+            // IComparer 契约允许传入 null,此处显式标注并保持既有的 null 处理分支
+            public int Compare(string? x, string? y) {
                 if (ReferenceEquals(x, y)) return 0;
                 if (x == null) return -1;
                 if (y == null) return 1;
@@ -50,7 +51,7 @@ namespace ImgsToPDF {
         ///    遇到无权限或损坏的系统/受限文件夹时跳过并记录调试日志，避免整次扫描任务直接崩溃；
         /// 4. 仅收集实际包含图片的文件夹，过滤空文件夹及纯文本/纯子文件夹目录，避免拉起无意义的 Core 进程或生成单页空白 PDF。
         /// </summary>
-        public static List<string> RecursiveFolder(string rootPath, CancellationToken cancellationToken = default) {
+        public static List<string> RecursiveFolder(string? rootPath, CancellationToken cancellationToken = default) {
             var imageDirs = new List<string>();
             if (string.IsNullOrWhiteSpace(rootPath)) {
                 return imageDirs;

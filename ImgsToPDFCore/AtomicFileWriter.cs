@@ -30,9 +30,14 @@ namespace ImgsToPDF.Core {
         /// - “无法写入”（被别的程序占用、只读、无权限）会变成一行可读的上报，
         ///   而不是让进程直接崩掉、用户只看到一句无意义的异常信息。
         /// </summary>
-        /// <param name="pathToSave">最终输出路径</param>
+        /// <param name="pathToSave">最终输出路径;可为 null/空(Lua 的 PathToSave() 返回 nil),此时上报失败且不落盘。
+        /// 原先会拼接出名为 ".tmp" 的临时文件写到进程当前目录,这里显式拦截。</param>
         /// <param name="write">真正写文件的回调（内部需自行关闭 Document/PdfCopy 以刷新数据）</param>
-        public static bool WriteToFile(string pathToSave, Action<FileStream> write) {
+        public static bool WriteToFile(string? pathToSave, Action<FileStream> write) {
+            if (pathToSave is not { Length: > 0 }) {
+                CommonUtils.ReportFailure("No output path was provided; no PDF was generated.");
+                return false;
+            }
             string tempPath = pathToSave + TempFileSuffix;
             FileStream fs;
             try {
