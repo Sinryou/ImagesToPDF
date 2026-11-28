@@ -218,17 +218,16 @@ namespace ImgsToPDF {
                 return;
             }
             try {
-                var files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                if (files == null || files.Length == 0) {
+                if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) {
                     e.Effect = DragDropEffects.None;
                     return;
                 }
                 bool hasSupportedItem = files.Any(f =>
-                    Directory.Exists(f) ||
-                    ImageContracts.ArchiveExtensions.Contains(Path.GetExtension(f)) ||
-                    ImageContracts.ImageExtensions.Contains(Path.GetExtension(f)) ||
-                    string.Equals(Path.GetExtension(f), ".pdf", StringComparison.OrdinalIgnoreCase)
-                );
+                    !string.IsNullOrEmpty(f) && (
+                        Directory.Exists(f) ||
+                        ImageContracts.ArchiveExtensions.Contains(Path.GetExtension(f)) ||
+                        ImageContracts.ImageExtensions.Contains(Path.GetExtension(f)) ||
+                        string.Equals(Path.GetExtension(f), ".pdf", StringComparison.OrdinalIgnoreCase)));
                 e.Effect = hasSupportedItem ? DragDropEffects.All : DragDropEffects.None;
             }
             catch (Exception) {
@@ -407,14 +406,18 @@ namespace ImgsToPDF {
                 // 合并模式：写临时清单交给 Core，输出名与既有命名保持一致
                 // （图片合并 = 首个文件所在目录名.pdf；PDF 合并 = 首个文件所在目录名_Merged.pdf）
                 string firstFile = selection.Files[0];
-                string outDir = Path.GetDirectoryName(firstFile);
-                string baseName = Path.GetFileName(outDir);
-                if (string.IsNullOrEmpty(baseName)) {
+                string? outDir = Path.GetDirectoryName(firstFile);
+                if (outDir is not { Length: > 0 }) {
+                    outDir = Path.GetDirectoryName(Path.GetFullPath(firstFile));
+                }
+                string? baseName = Path.GetFileName(outDir);
+                if (baseName is not { Length: > 0 }) {
                     baseName = Path.GetFileNameWithoutExtension(firstFile);
                 }
-                displayTargetPath = Path.Combine(
-                    outDir,
-                    selection.IsPdfMerge ? $"{baseName}_Merged.pdf" : $"{baseName}.pdf");
+                string outputFileName = selection.IsPdfMerge ? $"{baseName}_Merged.pdf" : $"{baseName}.pdf";
+                displayTargetPath = outDir is { Length: > 0 }
+                    ? Path.Combine(outDir, outputFileName)
+                    : outputFileName;
 
                 manifestPath = Path.Combine(Path.GetTempPath(), $"imgstopdf_{Guid.NewGuid():N}.txt");
                 var lines = new List<string> {
@@ -871,20 +874,20 @@ namespace ImgsToPDF {
                 }
 
                 string firstFile = Files[0];
-                string dir = Path.GetDirectoryName(firstFile);
-                string dirName = Path.GetFileName(dir);
+                string? dir = Path.GetDirectoryName(firstFile);
+                string? dirName = Path.GetFileName(dir);
 
                 if (Files.Count == 1) {
                     return (firstFile, firstFile);
                 }
 
                 string pattern = string.IsNullOrEmpty(countPattern) ? fallbackPattern : countPattern;
-                string displayDir = string.IsNullOrEmpty(dirName) ? firstFile : dirName;
+                string displayDir = dirName is { Length: > 0 } ? dirName : firstFile;
                 string toolTip = string.Format(
                     "Selected {0} {1}(s)\nDirectory: {2}\nFirst file: {3}",
                     Files.Count,
                     kind,
-                    dir,
+                    dir ?? string.Empty,
                     Path.GetFileName(firstFile)
                 );
                 return (string.Format(pattern, Files.Count, displayDir), toolTip);

@@ -185,7 +185,9 @@ function Config:PreProcess(...)
     elseif commonUtils.IsManifestFile(path) then
         local manifestData = commonUtils.ParseManifest(path)
         if not manifestData or not manifestData.ImagePaths or manifestData.ImagePaths.Length == 0 then
-            commonUtils.ReportFailure("No valid files found in the manifest file: " .. tostring(path))
+            if not commonUtils.FailureReported then
+                commonUtils.ReportFailure("No valid files found in the manifest file: " .. tostring(path))
+            end
             return
         end
         outputDir = manifestData.OutputDir

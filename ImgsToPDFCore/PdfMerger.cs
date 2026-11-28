@@ -70,7 +70,7 @@ namespace ImgsToPDF.Core {
                         // --- 核心逻辑：处理层级书签 ---
 
                         // 获取父文件夹名称 (例如 "第1话")
-                        string folderName = Path.GetFileName(Path.GetDirectoryName(file));
+                        string? folderName = Path.GetFileName(Path.GetDirectoryName(file));
                         // 获取文件名 (例如 "第1话.pdf")
                         string fileName = Path.GetFileNameWithoutExtension(file);
 
@@ -79,7 +79,7 @@ namespace ImgsToPDF.Core {
                         PdfOutline parentNode = root;
 
                         // 如果文件夹名有效且不是根目录，则创建/获取一级书签
-                        if (!string.IsNullOrEmpty(folderName)) {
+                        if (folderName is { Length: > 0 }) {
                             if (!folderOutlineCache.ContainsKey(folderName)) {
                                 // 创建一级目录节点，跳转到该文件夹第一个文件的第一页
                                 var folderAction = PdfAction.GotoLocalPage(currentPage,
@@ -137,9 +137,9 @@ namespace ImgsToPDF.Core {
         /// <summary>
         /// 规范化目录路径：统一去掉末尾分隔符，便于作为字典的键（保留 "C:\" 这种盘符根）。
         /// </summary>
-        public static string NormalizeDir(string path) {
-            if (string.IsNullOrEmpty(path)) {
-                return path;
+        public static string NormalizeDir(string? path) {
+            if (path is not { Length: > 0 }) {
+                return string.Empty;
             }
             string full;
             try {

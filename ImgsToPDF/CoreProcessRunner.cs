@@ -180,7 +180,7 @@ namespace ImgsToPDF {
                 
                 try {
                     while (true) {
-                        string line = await p.StandardOutput.ReadLineAsync();
+                        string? line = await p.StandardOutput.ReadLineAsync();
                         if (line == null) {
                             break;
                         }

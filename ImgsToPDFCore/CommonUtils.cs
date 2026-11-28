@@ -41,7 +41,7 @@ namespace ImgsToPDF.Core {
         /// 检查异常是否与密码缺失或加密解密失败相关（含 SharpCompress 的 CryptographicException 及嵌套异常）
         /// </summary>
         private static bool IsCryptographicException(Exception ex) {
-            for (Exception cur = ex; cur != null; cur = cur.InnerException) {
+            for (Exception? cur = ex; cur != null; cur = cur.InnerException) {
                 if (cur is SharpCompress.Common.CryptographicException ||
                     cur is System.Security.Cryptography.CryptographicException) {
                     return true;
@@ -126,9 +126,13 @@ namespace ImgsToPDF.Core {
                 return null;
             }
             try {
-                return options == null
+                IArchive? archive = options == null
                     ? ArchiveFactory.OpenArchive(fromFilePath)
                     : ArchiveFactory.OpenArchive(fromFilePath, options);
+                if (archive == null) {
+                    error = $"the archive format is unsupported or invalid: {fromFilePath}";
+                }
+                return archive;
             }
             catch (Exception ex) {
                 if (IsCryptographicException(ex)) {
@@ -400,17 +404,34 @@ namespace ImgsToPDF.Core {
 
             if (images.Count == 0) return null;
 
-            string outputDir;
-            string pdfFileName;
+            string? outputDir;
+            string? pdfFileName;
 
             if (!string.IsNullOrEmpty(customOutput)) {
-                outputDir = Path.GetDirectoryName(customOutput);
-                pdfFileName = Path.GetFileNameWithoutExtension(customOutput);
+                try {
+                    outputDir = Path.GetDirectoryName(customOutput);
+                    pdfFileName = Path.GetFileNameWithoutExtension(customOutput);
+                }
+                catch (ArgumentException ex) {
+                    ReportFailure($"Invalid manifest output path '{customOutput}': {ex.Message}");
+                    return null;
+                }
+
+                // Path.GetDirectoryName("out.pdf") 返回 ""（而非 null）；若原样交给 config.lua，
+                // "outputDir .. '/' .. pdfFileName .. '.pdf'" 会变成 "/out.pdf" 写到当前盘符根目录。
+                // 相对文件名回退到清单文件所在目录，避免路径逃逸到根目录。
+                if (outputDir is { Length: 0 }) {
+                    outputDir = Path.GetDirectoryName(Path.GetFullPath(manifestPath));
+                }
             }
             else {
                 string firstImg = images[0];
-                outputDir = Path.GetDirectoryName(firstImg);
-                pdfFileName = Path.GetFileName(outputDir);
+                string? firstImgDir = Path.GetDirectoryName(firstImg);
+                if (firstImgDir is { Length: 0 }) {
+                    firstImgDir = Path.GetDirectoryName(Path.GetFullPath(firstImg));
+                }
+                outputDir = firstImgDir;
+                pdfFileName = outputDir != null ? Path.GetFileName(outputDir) : null;
                 if (string.IsNullOrEmpty(pdfFileName)) {
                     pdfFileName = Path.GetFileNameWithoutExtension(firstImg);
                 }

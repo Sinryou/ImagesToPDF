@@ -14,7 +14,7 @@ namespace ImgsToPDF.Core {
     /// 负责将磁盘文件安全转换为适合写入 PDF 的 PageImage 对象。
     /// </summary>
     internal static class PdfImagePipeline {
-        private static readonly ImageCodecInfo JpegCodec = ImageCodecInfo.GetImageEncoders()
+        private static readonly ImageCodecInfo? JpegCodec = ImageCodecInfo.GetImageEncoders()
             .FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
 
         /// <summary>

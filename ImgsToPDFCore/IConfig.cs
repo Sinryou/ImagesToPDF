@@ -11,11 +11,10 @@ namespace ImgsToPDF.Core {
         string? PathToSave();
         /// <summary>
         /// 页尺寸。Lua 侧允许为 nil(未配置页尺寸,按图像原始尺寸输出)。
-        /// 刻意保持 Rectangle 运行时类型而非 Rectangle?:XLua 的 CSharpCallLua 适配器
-        /// 对 Nullable&lt;T&gt; 的转换支持不确定,改类型有运行时风险;实际的 null 即 Lua nil,
-        /// 调用方(PdfComposer)以 != null 判空。
+        /// iTextSharp.text.Rectangle 为引用类型(class),标注为 Rectangle? 仅附加编译期可空注解,
+        /// 运行时属性类型仍为 Rectangle(并非 Nullable&lt;T&gt;),XLua 仍按 nil/对象映射且调用方须显式判空。
         /// </summary>
-        iTextSharp.text.Rectangle PageSizeToSave { get; set; }
+        iTextSharp.text.Rectangle? PageSizeToSave { get; set; }
         int FilePathComparer(string a, string b);
         void PreProcess(string directoryPath, Layout layout, bool fastFlag, bool merge);
         void PostProcess();

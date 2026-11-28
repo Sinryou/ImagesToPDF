@@ -113,7 +113,7 @@ namespace ImgsToPDF {
         /// 因此与动态生成的缩略图一样，在被替换或窗体销毁时都应及时 Dispose。
         /// </summary>
         public static void ReplaceImage(PictureBox pictureBox, Image? newImage) {
-            Image oldImage = pictureBox.Image;
+            Image? oldImage = pictureBox.Image;
             if (ReferenceEquals(oldImage, newImage)) {
                 return;
             }
