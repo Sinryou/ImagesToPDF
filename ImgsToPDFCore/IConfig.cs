@@ -16,6 +16,7 @@ namespace ImgsToPDF.Core {
         /// </summary>
         iTextSharp.text.Rectangle? PageSizeToSave { get; set; }
         int FilePathComparer(string a, string b);
+        int DirectoryPathComparer(string a, string b);
         void PreProcess(string directoryPath, Layout layout, bool fastFlag, bool merge);
         void PostProcess();
         int FastQuality { get; set; }

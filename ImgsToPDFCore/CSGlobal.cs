@@ -24,20 +24,50 @@ namespace ImgsToPDF.Core {
         ];
         public static readonly LuaEnv luaEnv = new();
         #endregion
+        private static IConfig? _luaConfig;
+        private static bool _hasDirectoryPathComparer;
+
         /// <summary>
         /// Lua 配置对象。时序性为 null:仅在 PreProcess 之前的窗口期(含 PreProcess 抛异常时)为 null。
         /// 排版/写出等必然晚于 PreProcess 的路径请使用 <see cref="RequireConfig"/>,使未初始化问题
         /// 以可读错误呈现,而不是散落各处的 NullReferenceException。
         /// </summary>
-        public static IConfig? luaConfig;
+        public static IConfig? luaConfig {
+            get => _luaConfig;
+            set {
+                _luaConfig = value;
+                if (value == null) {
+                    _hasDirectoryPathComparer = false;
+                    return;
+                }
+                try {
+                    using var fn = luaEnv.Global.GetInPath<LuaFunction?>("config.DirectoryPathComparer");
+                    _hasDirectoryPathComparer = fn != null;
+                }
+                catch {
+                    _hasDirectoryPathComparer = false;
+                }
+            }
+        }
 
         /// <summary>
         /// 取已初始化的 Lua 配置;尚未初始化时抛出可读异常。
         /// 供 PreProcess 之后的固定调用链(PdfComposer/PdfImagePipeline 排版写出路径)使用。
         /// </summary>
         public static IConfig RequireConfig() {
-            return luaConfig ?? throw new InvalidOperationException(
+            return _luaConfig ?? throw new InvalidOperationException(
                 "Lua config has not been initialized; PreProcess must run before PDF generation.");
+        }
+
+        /// <summary>
+        /// 比较目录路径（不剥离末尾段扩展名）。若用户自定义旧版 config.lua 未实现 DirectoryPathComparer，
+        /// 则安全回退到 FilePathComparer，保持向后兼容。
+        /// </summary>
+        public static int CompareDirectoryPaths(string x, string y) {
+            var config = RequireConfig();
+            return _hasDirectoryPathComparer
+                ? config.DirectoryPathComparer(x, y)
+                : config.FilePathComparer(x, y);
         }
 
         /// <summary>

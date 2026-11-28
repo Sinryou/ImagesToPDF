@@ -167,7 +167,7 @@ namespace ImgsToPDF.Core {
                 CommonUtils.ReportFailure("No source folder was provided; no PDF was generated.");
                 return 0;
             }
-            Array.Sort(directoryPaths, StringLenComparer.Instance);
+            Array.Sort(directoryPaths, DirectoryPathComparer.Instance);
             var folders = new List<List<string>>();
             foreach (var directoryPath in directoryPaths) {
                 CSGlobal.ThrowIfCancelled();
@@ -318,6 +318,22 @@ namespace ImgsToPDF.Core {
 
         public int Compare(string x, string y) {
             return CSGlobal.RequireConfig().FilePathComparer(x, y);
+        }
+    }
+
+    /// <summary>
+    /// 目录路径排序器：委派给 Lua 的 DirectoryPathComparer，不把目录名中的点号（如 Vol.10）当作文件扩展名剥离。
+    /// </summary>
+    internal sealed class DirectoryPathComparer : IComparer<string> {
+        public static readonly DirectoryPathComparer Instance = new();
+
+        private DirectoryPathComparer() { }
+
+        public int Compare(string? x, string? y) {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x == null) return -1;
+            if (y == null) return 1;
+            return CSGlobal.CompareDirectoryPaths(x, y);
         }
     }
 }

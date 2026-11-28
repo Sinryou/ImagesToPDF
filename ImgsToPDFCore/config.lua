@@ -58,8 +58,9 @@ end
 
 -- 排序辅助缓存：排序过程中同一个路径会被比较 O(log n) 次，
 -- 原实现每次都重新做字符串匹配和版本号解析，这里缓存结果避免重复计算。
-local pathNameCache = {} -- 完整路径 -> 去扩展名的文件名
-local versionCache = {}  -- 文件名 -> 版本号数组（false 表示没有版本号）
+local pathNameCache = {}     -- 完整文件路径 -> 去扩展名的文件名
+local pathSegmentsCache = {} -- 路径 -> 按分隔符切分的段数组
+local versionCache = {}      -- 名称段 -> 去前导零的数字串数组（false 表示没有数字）
 
 local function getBaseName(filePath)
     local name = pathNameCache[filePath]
@@ -108,6 +109,54 @@ local function compareBigUint(s1, s2)
         return l1 < l2 and -1 or 1
     end
     return s1 < s2 and -1 or 1
+end
+
+-- 将路径按目录分隔符拆分为段数组并缓存
+local function getPathSegments(path)
+    local cached = pathSegmentsCache[path]
+    if cached ~= nil then
+        return cached
+    end
+    local segs = {}
+    if path and path ~= "" then
+        for seg in path:gmatch("[^/\\]+") do
+            table.insert(segs, seg)
+        end
+    end
+    pathSegmentsCache[path] = segs
+    return segs
+end
+
+-- 按自然序比较单个名称段（无数字段最前，数字段精确数值比较，其余忽略大小写比较；
+-- 仅大小写不同时返回 0，留待完整路径末位兜底，避免父目录大小写差异打断深层子路径排序）
+local function compareNaturalName(name1, name2)
+    if name1 == name2 then return 0 end
+    local v1 = getVersionArray(name1)
+    local v2 = getVersionArray(name2)
+
+    if not v1 and not v2 then
+        local l1, l2 = name1:lower(), name2:lower()
+        if l1 ~= l2 then
+            return l1 < l2 and -1 or 1
+        end
+        return 0
+    elseif not v1 then
+        return -1
+    elseif not v2 then
+        return 1
+    end
+
+    local maxLen = math.max(#v1, #v2)
+    for i = 1, maxLen do
+        local cmp = compareBigUint(v1[i] or "", v2[i] or "")
+        if cmp ~= 0 then return cmp end
+    end
+
+    local l1, l2 = name1:lower(), name2:lower()
+    if l1 ~= l2 then
+        return l1 < l2 and -1 or 1
+    end
+    return 0
 end
 
 -------------------------------------------------------------------
@@ -181,6 +230,25 @@ function Config:FilePathComparer(filePath1, filePath2)
     return filePath1 == filePath2 and 0 or (filePath1 < filePath2 and -1 or 1)
 end
 
+-- 逐级比较目录路径（不剥离末尾段的点号扩展名，避免 Vol.1 / Vol.2 / Vol.10 被截断成 Vol）
+function Config:DirectoryPathComparer(dirPath1, dirPath2)
+    if dirPath1 == dirPath2 then return 0 end
+    local segs1 = getPathSegments(dirPath1)
+    local segs2 = getPathSegments(dirPath2)
+    local len1, len2 = #segs1, #segs2
+    local minLen = math.min(len1, len2)
+
+    for i = 1, minLen do
+        local cmp = compareNaturalName(segs1[i], segs2[i])
+        if cmp ~= 0 then return cmp end
+    end
+
+    if len1 ~= len2 then
+        return len1 < len2 and -1 or 1
+    end
+    return dirPath1 < dirPath2 and -1 or 1
+end
+
 -- 递归收集子文件夹
 local function collectSubfolders(rootPath, out)
     if not rootPath or not csDirectory.Exists(rootPath) then return end
@@ -203,6 +271,7 @@ function Config:PreProcess(...)
     local path, layout, fastFlag, merge = ...
     -- 每次任务开始前清空排序缓存，避免跨任务残留
     pathNameCache = {}
+    pathSegmentsCache = {}
     versionCache = {}
     local compressSuffix = { ".zip", ".rar", ".7z" }
     if path and csDirectory.Exists(path) then -- 如果是文件夹
