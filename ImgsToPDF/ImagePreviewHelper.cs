@@ -89,9 +89,17 @@ namespace ImgsToPDF {
                 }
                 catch {
                     // 兼容少数极端颜色格式（如部分特定调色板/CMYK格式），通过新位图绘制保底完成像素脱钩
-                    detachedImg = new Bitmap(rawImg.Width, rawImg.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    using var g = Graphics.FromImage(detachedImg);
-                    g.DrawImage(rawImg, 0, 0, rawImg.Width, rawImg.Height);
+                    var fallback = new Bitmap(rawImg.Width, rawImg.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    try {
+                        using (var g = Graphics.FromImage(fallback)) {
+                            g.DrawImage(rawImg, 0, 0, rawImg.Width, rawImg.Height);
+                        }
+                        detachedImg = fallback;
+                    }
+                    catch {
+                        fallback.Dispose();
+                        throw;
+                    }
                 }
             }
 
