@@ -65,30 +65,31 @@ namespace ImgsToPDF {
         }
 
         /// <summary>
-        /// 归类一次 Core 进程的执行结果。
+        /// 归类一次 Core 进程的执行结果，并产出结构化问题记录（含单进程内重复行折叠与规范化签名）。
         /// 失败（退出码非 0）：stderr 为空时补上退出码，避免弹出内容为空的对话框；
         /// 警告（退出码为 0 但 stderr 有内容）：例如个别图片解码失败被跳过，PDF 本身已生成。
         /// 两种情况都会带上对应的目录/压缩包路径，并发处理多个目录时才能定位是谁出的问题。
         /// </summary>
-        public static void CollectProcessResult(string targetPath, string? stderr, int exitCode, ConcurrentQueue<string> failureQueue, ConcurrentQueue<string> warningQueue) {
-            string detail = stderr == null ? string.Empty : stderr.Trim();
+        public static void CollectProcessResult(
+            string targetPath,
+            string? stderr,
+            int exitCode,
+            ConcurrentQueue<ProcessIssue> failureQueue,
+            ConcurrentQueue<ProcessIssue> warningQueue) {
             if (exitCode != 0) {
-                if (detail.Length == 0) {
-                    detail = string.Format(Strings.NoErrorOutput, exitCode);
-                }
-                failureQueue.Enqueue(targetPath + Environment.NewLine + detail);
+                failureQueue.Enqueue(ProcessIssue.FromProcessOutput(targetPath, stderr, exitCode, isFailure: true));
             }
-            else if (detail.Length > 0) {
-                warningQueue.Enqueue(targetPath + Environment.NewLine + detail);
+            else if (!string.IsNullOrWhiteSpace(stderr)) {
+                warningQueue.Enqueue(ProcessIssue.FromProcessOutput(targetPath, stderr, exitCode, isFailure: false));
             }
         }
 
         /// <summary>
-        /// 在后台生成 PDF；错误通过返回值收集，统一回到 UI 线程展示。
+        /// 在后台生成 PDF；结构化错误与警告通过返回值收集，统一回到 UI 线程归类、去重并限长展示。
         /// 判定标准：Core 进程退出码非 0 才算失败；退出码为 0 但 stderr 有内容
         /// （例如个别图片无法解码被跳过）只算警告，不再把成功当成失败上报。
         /// </summary>
-        public static async Task<(List<string> failures, List<string> warnings)> ExecuteBatchAsync(
+        public static async Task<(List<ProcessIssue> failures, List<ProcessIssue> warnings)> ExecuteBatchAsync(
             string directoryPath,
             bool recursive,
             bool fastMode,
@@ -99,15 +100,15 @@ namespace ImgsToPDF {
             Func<bool> isCancelled) {
 
             var fileName = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Core", "ImgsToPDFCore.exe");
-            var failureQueue = new ConcurrentQueue<string>();
-            var warningQueue = new ConcurrentQueue<string>();
+            var failureQueue = new ConcurrentQueue<ProcessIssue>();
+            var warningQueue = new ConcurrentQueue<ProcessIssue>();
             string reportedTarget = displayTargetPath ?? directoryPath;
 
             if (recursive && Directory.Exists(directoryPath)) {
                 // 递归收集子目录可能较慢（大量文件夹），放到后台执行
                 var dirs = await Task.Run(() => FolderScanner.RecursiveFolder(directoryPath));
                 if (dirs.Count == 0) {
-                    failureQueue.Enqueue(directoryPath + Environment.NewLine + Strings.NoImagesFound);
+                    failureQueue.Enqueue(ProcessIssue.FromProcessOutput(directoryPath, Strings.NoImagesFound, exitCode: 1, isFailure: true));
                     return ([.. failureQueue], [.. warningQueue]);
                 }
 
@@ -135,7 +136,12 @@ namespace ImgsToPDF {
                 var (_, stderr, exitCode) = await RunProcessAsync(fileName, BuildCoreArgs(directoryPath, fastMode, layout), promptPasswordAsync);
                 CollectProcessResult(reportedTarget, stderr, exitCode, failureQueue, warningQueue);
             }
-            return ([.. failureQueue], [.. warningQueue]);
+
+            // 并发任务完成顺序不确定，返回前按自然路径序稳定排列
+            return (
+                [.. failureQueue.OrderBy(issue => issue.TargetPath, FolderScanner.NaturalPathComparer.Instance)],
+                [.. warningQueue.OrderBy(issue => issue.TargetPath, FolderScanner.NaturalPathComparer.Instance)]
+            );
         }
 
         /// <summary>

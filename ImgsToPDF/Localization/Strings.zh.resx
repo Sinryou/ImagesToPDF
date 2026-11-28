@@ -192,4 +192,37 @@
   <data name="PdfFile" xml:space="preserve">
     <value>PDF 文件</value>
   </data>
+  <data name="PDFGeneratedWithErrorsAndWarnings" xml:space="preserve">
+    <value>PDF已生成，但有 {0} 个错误和 {1} 个警告。</value>
+  </data>
+  <data name="BatchErrorsHeader" xml:space="preserve">
+    <value>错误（共 {0} 项，归类为 {1} 类）：</value>
+  </data>
+  <data name="BatchWarningsHeader" xml:space="preserve">
+    <value>警告（共 {0} 项，归类为 {1} 类）：</value>
+  </data>
+  <data name="BatchGroupItemCount" xml:space="preserve">
+    <value>({0} 项)</value>
+  </data>
+  <data name="BatchRepeatedCount" xml:space="preserve">
+    <value>（重复 {0} 次）</value>
+  </data>
+  <data name="BatchTargetLine" xml:space="preserve">
+    <value>目标：{0}</value>
+  </data>
+  <data name="BatchTargetsLine" xml:space="preserve">
+    <value>目标：{0}</value>
+  </data>
+  <data name="BatchMoreTargetsSuffix" xml:space="preserve">
+    <value> 等共 {1} 项</value>
+  </data>
+  <data name="BatchOmittedLinesSuffix" xml:space="preserve">
+    <value>……（其余 {0} 行已省略）</value>
+  </data>
+  <data name="BatchOmittedGroupsFooter" xml:space="preserve">
+    <value>……其余 {0} 类（共 {1} 项）已省略</value>
+  </data>
+  <data name="BatchWarningsSummaryFooter" xml:space="preserve">
+    <value>警告：另有 {0} 项（{1} 类）因弹窗长度限制未展开。</value>
+  </data>
 </root>

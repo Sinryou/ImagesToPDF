@@ -464,24 +464,18 @@ namespace ImgsToPDF {
                 if (_isClosing || IsDisposed) return;
 
                 progressBar.Value = 100;
-                if (failures.Count > 0) {
-                    MsgLabel.Text = string.Format(Strings.PDFGeneratedWithErrors, failures.Count);
+                if (failures.Count > 0 || warnings.Count > 0) {
+                    MsgLabel.Text = (failures.Count, warnings.Count) switch {
+                        ( > 0, > 0) => string.Format(Strings.PDFGeneratedWithErrorsAndWarnings, failures.Count, warnings.Count),
+                        ( > 0, 0) => string.Format(Strings.PDFGeneratedWithErrors, failures.Count),
+                        _ => string.Format(Strings.PDFGeneratedWithSkipped, warnings.Count),
+                    };
                     MessageBox.Show(
                         this,
-                        string.Join(Environment.NewLine + Environment.NewLine, failures),
-                        Strings.ErrorTitle,
+                        BatchIssueFormatter.FormatReport(failures, warnings),
+                        failures.Count > 0 ? Strings.ErrorTitle : Strings.WarningTitle,
                         MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning
-                    );
-                }
-                else if (warnings.Count > 0) {
-                    MsgLabel.Text = string.Format(Strings.PDFGeneratedWithSkipped, warnings.Count);
-                    MessageBox.Show(
-                        this,
-                        string.Join(Environment.NewLine + Environment.NewLine, warnings),
-                        Strings.WarningTitle,
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information
+                        failures.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information
                     );
                 }
                 else {

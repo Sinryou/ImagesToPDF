@@ -284,5 +284,104 @@ namespace ImgsToPDF.Localization {
                 return ResourceManager.GetString("WarningTitle", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   查找类似 PDF generated, with {0} error(s) and {1} warning(s). 的本地化字符串。
+        /// </summary>
+        internal static string PDFGeneratedWithErrorsAndWarnings {
+            get {
+                return ResourceManager.GetString("PDFGeneratedWithErrorsAndWarnings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Errors ({0} item(s), {1} cause(s)): 的本地化字符串。
+        /// </summary>
+        internal static string BatchErrorsHeader {
+            get {
+                return ResourceManager.GetString("BatchErrorsHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Warnings ({0} item(s), {1} cause(s)): 的本地化字符串。
+        /// </summary>
+        internal static string BatchWarningsHeader {
+            get {
+                return ResourceManager.GetString("BatchWarningsHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 ({0} items) 的本地化字符串。
+        /// </summary>
+        internal static string BatchGroupItemCount {
+            get {
+                return ResourceManager.GetString("BatchGroupItemCount", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 (repeated {0} times) 的本地化字符串。
+        /// </summary>
+        internal static string BatchRepeatedCount {
+            get {
+                return ResourceManager.GetString("BatchRepeatedCount", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Target: {0} 的本地化字符串。
+        /// </summary>
+        internal static string BatchTargetLine {
+            get {
+                return ResourceManager.GetString("BatchTargetLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Targets: {0} 的本地化字符串。
+        /// </summary>
+        internal static string BatchTargetsLine {
+            get {
+                return ResourceManager.GetString("BatchTargetsLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似  (+{0} more) 的本地化字符串。
+        /// </summary>
+        internal static string BatchMoreTargetsSuffix {
+            get {
+                return ResourceManager.GetString("BatchMoreTargetsSuffix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 ... (+{0} more line(s)) 的本地化字符串。
+        /// </summary>
+        internal static string BatchOmittedLinesSuffix {
+            get {
+                return ResourceManager.GetString("BatchOmittedLinesSuffix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 ... ({0} more cause(s), {1} item(s) omitted) 的本地化字符串。
+        /// </summary>
+        internal static string BatchOmittedGroupsFooter {
+            get {
+                return ResourceManager.GetString("BatchOmittedGroupsFooter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Warnings: {0} item(s) ({1} cause(s)) omitted due to length limit. 的本地化字符串。
+        /// </summary>
+        internal static string BatchWarningsSummaryFooter {
+            get {
+                return ResourceManager.GetString("BatchWarningsSummaryFooter", resourceCulture);
+            }
+        }
     }
 }

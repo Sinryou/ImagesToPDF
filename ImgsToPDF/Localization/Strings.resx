@@ -192,4 +192,37 @@
   <data name="PdfFile" xml:space="preserve">
     <value>PDF Files</value>
   </data>
+  <data name="PDFGeneratedWithErrorsAndWarnings" xml:space="preserve">
+    <value>PDF generated, with {0} error(s) and {1} warning(s).</value>
+  </data>
+  <data name="BatchErrorsHeader" xml:space="preserve">
+    <value>Errors ({0} item(s), {1} cause(s)):</value>
+  </data>
+  <data name="BatchWarningsHeader" xml:space="preserve">
+    <value>Warnings ({0} item(s), {1} cause(s)):</value>
+  </data>
+  <data name="BatchGroupItemCount" xml:space="preserve">
+    <value>({0} items)</value>
+  </data>
+  <data name="BatchRepeatedCount" xml:space="preserve">
+    <value>(repeated {0} times)</value>
+  </data>
+  <data name="BatchTargetLine" xml:space="preserve">
+    <value>Target: {0}</value>
+  </data>
+  <data name="BatchTargetsLine" xml:space="preserve">
+    <value>Targets: {0}</value>
+  </data>
+  <data name="BatchMoreTargetsSuffix" xml:space="preserve">
+    <value> (+{0} more)</value>
+  </data>
+  <data name="BatchOmittedLinesSuffix" xml:space="preserve">
+    <value>... (+{0} more line(s))</value>
+  </data>
+  <data name="BatchOmittedGroupsFooter" xml:space="preserve">
+    <value>... ({0} more cause(s), {1} item(s) omitted)</value>
+  </data>
+  <data name="BatchWarningsSummaryFooter" xml:space="preserve">
+    <value>Warnings: {0} item(s) ({1} cause(s)) omitted due to length limit.</value>
+  </data>
 </root>
