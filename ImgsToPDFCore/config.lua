@@ -74,29 +74,40 @@ local function getBaseName(filePath)
     return name
 end
 
--- 将文件名中所有连续数字段提取为版本数组；没有数字时返回 false。
+-- 将文件名中所有连续数字段提取为去前导零的数字字符串数组；没有数字时返回 false。
 -- 旧实现只取"第一个数字+点号的连续串"（[%d%.]+），遇到下划线/连字符/中文等
--- 分隔符会被截断，且文件名前部出现数字时会抢走版本号，导致排序退化。
--- 这里对任意分隔符都适用：
---   "v1.10.1"   -> {1, 10, 1}
---   "a_1_2_3"   -> {1, 2, 3}
---   "a-1-2-3"   -> {1, 2, 3}
---   "第1话 v1.2" -> {1, 1, 2}   （文件名里出现的所有数字都参与比较）
+-- 分隔符会被截断，且文件名前部出现数字时会抢走版本号，导致排序退化；
+-- 且使用 tonumber 转成 IEEE 754 double 后，超过 15~16 位的长 ID 会丢失精度误判相等。
+-- 这里保留原始十进制字符串（去掉前导零，"000" -> ""），支持任意长度整数的精确比较：
+--   "v1.10.1"              -> {"1", "10", "1"}
+--   "20230424201927123456" -> {"20230424201927123456"}
+--   "000"                  -> {""}
 local function getVersionArray(name)
     local cached = versionCache[name]
     if cached ~= nil then
         return cached
     end
     local version = {}
-    -- 匹配文件名中的每一个数字段
-    for part in name:gmatch("%d+") do
-        table.insert(version, tonumber(part))
+    -- 匹配文件名中的每一个 ASCII 数字段并去除前导零，避免溢出和精度截断
+    for part in name:gmatch("[0-9]+") do
+        local stripped = part:gsub("^0+", "")
+        table.insert(version, stripped)
     end
     if #version == 0 then
         version = false
     end
     versionCache[name] = version
     return version
+end
+
+-- 精确比较两个已去前导零的非负十进制数字串（"" 表示 0）
+local function compareBigUint(s1, s2)
+    if s1 == s2 then return 0 end
+    local l1, l2 = #s1, #s2
+    if l1 ~= l2 then
+        return l1 < l2 and -1 or 1
+    end
+    return s1 < s2 and -1 or 1
 end
 
 -------------------------------------------------------------------
@@ -156,14 +167,14 @@ function Config:FilePathComparer(filePath1, filePath2)
         return 1
     end
 
-    -- 核心逻辑：按位比较数组
+    -- 核心逻辑：按位精确比较无符号数字串（无双精度截断风险）
     local maxLen = math.max(#v1, #v2)
     for i = 1, maxLen do
-        local n1 = v1[i] or 0 -- 如果长度不足，补0比较（例如 1.1 和 1.1.1）
-        local n2 = v2[i] or 0
+        local n1 = v1[i] or "" -- 如果长度不足，补 0（""）比较（例如 1.1 和 1.1.1）
+        local n2 = v2[i] or ""
 
-        if n1 < n2 then return -1 end
-        if n1 > n2 then return 1 end
+        local cmp = compareBigUint(n1, n2)
+        if cmp ~= 0 then return cmp end
     end
 
     -- 如果数字部分完全一致，则按完整字符串排序
