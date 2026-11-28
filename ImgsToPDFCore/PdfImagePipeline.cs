@@ -236,15 +236,32 @@ namespace ImgsToPDF.Core {
                 // 常规格式（JPG, PNG, GIF, BMP, TIFF 等）：流式读入后处理 EXIF 旋转，再压缩为目标质量 JPEG
                 // 采用缓冲流逐块读取，避免 File.ReadAllBytes 导致大图进入大对象堆 (LOH)
                 using var stream = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536);
+                ushort? binaryOrientation = null;
+                if (needsExifCheck) {
+                    try {
+                        binaryOrientation = ImageExif.GetImageOrientation(stream);
+                    }
+                    catch (Exception ex) {
+                        System.Diagnostics.Debug.WriteLine($"[ImgsToPDFCore] Pure-byte EXIF parse failed: {ex.Message}");
+                    }
+                    stream.Position = 0;
+                }
                 using var img = System.Drawing.Image.FromStream(stream, useEmbeddedColorManagement: false, validateImageData: false);
 
                 if (needsExifCheck) {
-                    ushort orientation = ImageExif.GetOrientation(imagePath) ?? ImageExif.ReadOrientation(img);
+                    ushort orientation = binaryOrientation ?? ImageExif.ReadOrientation(img);
                     RotateFlipType rotateFlip = ImageExif.GetRotateFlipType(orientation);
 
                     if (rotateFlip != RotateFlipType.RotateNoneFlipNone) {
                         img.RotateFlip(rotateFlip);
-                        img.RemovePropertyItem(ImageExif.OrientationId);
+                        try {
+                            if (Array.IndexOf(img.PropertyIdList, ImageExif.OrientationId) != -1) {
+                                img.RemovePropertyItem(ImageExif.OrientationId);
+                            }
+                        }
+                        catch (Exception ex) {
+                            System.Diagnostics.Debug.WriteLine($"[ImgsToPDFCore] Failed to remove EXIF orientation property: {ex.Message}");
+                        }
                     }
                 }
 
