@@ -177,7 +177,7 @@ namespace ImgsToPDF {
             // 异步读取 stdout，拦截并处理密码请求指令；普通行追加到 stdoutBuffer
             var stdoutSb = new StringBuilder();
             var stdoutTask = Task.Run(async () => {
-                
+
                 try {
                     while (true) {
                         string? line = await p.StandardOutput.ReadLineAsync();

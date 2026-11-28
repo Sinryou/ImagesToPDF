@@ -98,7 +98,7 @@ namespace ImgsToPDF {
         /// 注意：Control.Layout 是继承的事件，此处须用全限定名 ImgsToPDF.Shared.Layout 消除遮蔽。
         /// 在构造函数中初始化（文化设置位于构造函数最前，Strings.* 取值已就绪）。
         /// </summary>
-        private (string Display, Shared.Layout Value)[] _layoutChoices;
+        private readonly (string Display, Shared.Layout Value)[] _layoutChoices;
 
         /// <summary>
         /// 避免并发 Core 进程同时弹出多个密码输入窗口，将密码输入串行化

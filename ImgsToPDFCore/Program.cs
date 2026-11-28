@@ -50,7 +50,7 @@ namespace ImgsToPDF.Core {
         /// 命令行/脚本调用不会设置它，因此 stdin 被重定向（管道、cmd 的 &lt; NUL、CI 等）
         /// 不会被误当成「父进程已退出」而自杀。
         /// </summary>
-        
+
 
         /// <summary>
         /// 父进程看门狗：由 GUI 拉起时（见 <see cref="IpcContracts.WatchParentEnvVar"/>），后台监听 Stdin 管道。

@@ -22,15 +22,11 @@ namespace ImgsToPDF.Core {
         /// 方向留到排版期而不是解码期，是为了让原始字节（尤其是 JPEG）能无损直通 PDF：
         /// 解码期旋转必然要重新编码，会带来画质损失与体积膨胀。
         /// </summary>
-        public sealed class PageImage {
+        public sealed class PageImage(iTextSharp.text.Image image) {
             /// <summary>iTextSharp 图像对象。构造期强制注入并保持只读,杜绝未初始化或中途替换。</summary>
-            public readonly iTextSharp.text.Image Image;
+            public readonly iTextSharp.text.Image Image = image;
             /// <summary>EXIF Orientation，1 表示无需变换（方向已在解码期烘焙进位图时同样为 1）。</summary>
             public ushort Orientation = 1;
-
-            public PageImage(iTextSharp.text.Image image) {
-                Image = image;
-            }
 
             /// <summary>应用 EXIF 方向之后的显示宽度。</summary>
             public float Width => ImageExif.SwapsAxes(Orientation) ? Image.PlainHeight : Image.PlainWidth;

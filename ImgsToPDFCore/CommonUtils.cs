@@ -276,7 +276,7 @@ namespace ImgsToPDF.Core {
                 return null;
             }
 
-            
+
             if (response.StartsWith(IpcContracts.RespPasswordPrefix, StringComparison.Ordinal)) {
                 string base64 = response.Substring(IpcContracts.RespPasswordPrefix.Length);
                 try {
