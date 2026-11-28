@@ -1,4 +1,6 @@
 local common = require("Modules.Common")
+local pathUtil = require("Modules.PathUtil")
+local naturalSort = require("Modules.NaturalSort")
 
 local iPageSize = CS.iTextSharp.text.PageSize
 local iRectangle = CS.iTextSharp.text.Rectangle
@@ -11,33 +13,9 @@ local csSearchOption = CS.System.IO.SearchOption
 -- add your local funcs below
 -- 建议在这个部分添加你自己要用到的函数
 
--- 规范化目录路径：移除末尾多余分隔符，但保留 Windows 驱动器根目录的分隔符（如 "E:\"）
--- 以及纯根斜杠（如 "\" 或 "/"），防止 "E:\" 被裁剪成驱动器相对路径 "E:"。
-local function normalizeDirectoryPath(path)
-    if not path or path == "" then return path end
-    local trimmed = path:gsub("[/\\]+$", "")
-    if trimmed == "" then
-        return path:sub(1, 1)
-    end
-    if trimmed:match("^[A-Za-z]:$") and #path > 2 then
-        return trimmed .. "\\"
-    end
-    return trimmed
-end
-
--- 提取目录对应的默认 PDF 基础文件名：驱动器根（如 "E:\"）的 GetFileName 为空字符串，
--- 此时回退为 "Output"，避免拼接出无主名的 ".pdf"。
-local function getDirBaseName(dirPath)
-    local name = csPath.GetFileName(dirPath)
-    if name and name ~= "" then
-        return name
-    end
-    return "Output"
-end
-
 -- 合并pdf
 local function mergePdfs(path)
-    path = normalizeDirectoryPath(path or "")
+    path = pathUtil.normalizeDirPath(path or "")
 
     if not csDirectory.Exists(path) then return end
 
@@ -49,135 +27,11 @@ local function mergePdfs(path)
         table.insert(pdf2MergeList, csPath.Combine(p, dirName .. ".pdf"))
     end
 
-    local rootDirName = getDirBaseName(path)
+    local rootDirName = pathUtil.getDirBaseName(path)
     table.insert(pdf2MergeList, csPath.Combine(path, rootDirName .. ".pdf"))
     -- PDFWrapper.PdfMerge(pdf2MergeList, path.."/"..rootDirName .."_Merged.pdf")
     -- PDFWrapper.PdfMergeWithHierarchicalOutlines(pdf2MergeList, path.."/"..rootDirName .."_Merged.pdf")
     PDFWrapper.PdfMergeWithDeepOutlines(pdf2MergeList, csPath.Combine(path, rootDirName .. "_Merged.pdf"), path)
-end
-
--- 排序辅助缓存：排序过程中同一个路径会被比较 O(log n) 次，
--- 原实现每次都重新做字符串匹配和版本号解析，这里缓存结果避免重复计算。
-local pathNameCache = {}     -- 完整文件路径 -> 去扩展名的文件名
-local pathSegmentsCache = {} -- 路径 -> 按分隔符切分的段数组
-local versionCache = {}      -- 名称段 -> 去前导零的数字串数组（false 表示没有数字）
-
-local function getLeafBaseName(fileName)
-    local name = pathNameCache[fileName]
-    if name == nil then
-        if not fileName or fileName == "" then
-            name = ""
-        else
-            name = csPath.GetFileNameWithoutExtension(fileName) or ""
-        end
-        pathNameCache[fileName] = name
-    end
-    return name
-end
-
--- 将文件名中所有连续数字段提取为去前导零的数字字符串数组；没有数字时返回 false。
--- 旧实现只取"第一个数字+点号的连续串"（[%d%.]+），遇到下划线/连字符/中文等
--- 分隔符会被截断，且文件名前部出现数字时会抢走版本号，导致排序退化；
--- 且使用 tonumber 转成 IEEE 754 double 后，超过 15~16 位的长 ID 会丢失精度误判相等。
--- 这里保留原始十进制字符串（去掉前导零，"000" -> ""），支持任意长度整数的精确比较：
---   "v1.10.1"              -> {"1", "10", "1"}
---   "20230424201927123456" -> {"20230424201927123456"}
---   "000"                  -> {""}
-local function getVersionArray(name)
-    local cached = versionCache[name]
-    if cached ~= nil then
-        return cached
-    end
-    local version = {}
-    -- 匹配文件名中的每一个 ASCII 数字段并去除前导零，避免溢出和精度截断
-    for part in name:gmatch("[0-9]+") do
-        local stripped = part:gsub("^0+", "")
-        table.insert(version, stripped)
-    end
-    if #version == 0 then
-        version = false
-    end
-    versionCache[name] = version
-    return version
-end
-
--- 精确比较两个已去前导零的非负十进制数字串（"" 表示 0）
-local function compareBigUint(s1, s2)
-    if s1 == s2 then return 0 end
-    local l1, l2 = #s1, #s2
-    if l1 ~= l2 then
-        return l1 < l2 and -1 or 1
-    end
-    return s1 < s2 and -1 or 1
-end
-
--- 将路径按目录分隔符拆分为段数组并缓存
-local function getPathSegments(path)
-    local cached = pathSegmentsCache[path]
-    if cached ~= nil then
-        return cached
-    end
-    local segs = {}
-    if path and path ~= "" then
-        for seg in path:gmatch("[^/\\]+") do
-            table.insert(segs, seg)
-        end
-    end
-    pathSegmentsCache[path] = segs
-    return segs
-end
-
--- 按自然序比较单个名称段（无数字段最前，数字段精确数值比较，其余忽略大小写比较；
--- 仅大小写不同时返回 0，留待完整路径末位兜底，避免父目录大小写差异打断深层子路径排序）
-local function compareNaturalName(name1, name2)
-    if name1 == name2 then return 0 end
-    local v1 = getVersionArray(name1)
-    local v2 = getVersionArray(name2)
-
-    if not v1 and not v2 then
-        local l1, l2 = name1:lower(), name2:lower()
-        if l1 ~= l2 then
-            return l1 < l2 and -1 or 1
-        end
-        return 0
-    elseif not v1 then
-        return -1
-    elseif not v2 then
-        return 1
-    end
-
-    local maxLen = math.max(#v1, #v2)
-    for i = 1, maxLen do
-        local cmp = compareBigUint(v1[i] or "", v2[i] or "")
-        if cmp ~= 0 then return cmp end
-    end
-
-    local l1, l2 = name1:lower(), name2:lower()
-    if l1 ~= l2 then
-        return l1 < l2 and -1 or 1
-    end
-    return 0
-end
-
--- 逐级自然排序路径；仅在比较文件时剥离末尾文件名的扩展名，保留全部父目录名中的点号。
-local function comparePathSegments(path1, path2, stripLeafExtension)
-    if path1 == path2 then return 0 end
-    local segs1 = getPathSegments(path1)
-    local segs2 = getPathSegments(path2)
-    local len1, len2 = #segs1, #segs2
-    local minLen = math.min(len1, len2)
-
-    for i = 1, minLen do
-        local s1 = (stripLeafExtension and i == len1) and getLeafBaseName(segs1[i]) or segs1[i]
-        local s2 = (stripLeafExtension and i == len2) and getLeafBaseName(segs2[i]) or segs2[i]
-        local cmp = compareNaturalName(s1, s2)
-        if cmp ~= 0 then return cmp end
-    end
-
-    if len1 ~= len2 then
-        return len1 < len2 and -1 or 1
-    end
-    return path1 < path2 and -1 or 1
 end
 
 -------------------------------------------------------------------
@@ -222,12 +76,12 @@ Config.FlateLevel = 3
 -- @param filePath1, filePath2: string; Full file path of the files to compare.
 -- @return: int; If negative, file in filePath1 will be added to your pdf first.
 function Config:FilePathComparer(filePath1, filePath2)
-    return comparePathSegments(filePath1, filePath2, true)
+    return naturalSort.compareFiles(filePath1, filePath2)
 end
 
 -- 逐级比较目录路径（不剥离末尾段的点号扩展名，避免 Vol.1 / Vol.2 / Vol.10 被截断成 Vol）
 function Config:DirectoryPathComparer(dirPath1, dirPath2)
-    return comparePathSegments(dirPath1, dirPath2, false)
+    return naturalSort.compareDirectories(dirPath1, dirPath2)
 end
 
 -- 递归收集子文件夹
@@ -251,13 +105,11 @@ local tempExtraPath
 function Config:PreProcess(...)
     local path, layout, fastFlag, merge = ...
     -- 每次任务开始前清空排序缓存，避免跨任务残留
-    pathNameCache = {}
-    pathSegmentsCache = {}
-    versionCache = {}
+    naturalSort.clearCache()
     local compressSuffix = { ".zip", ".rar", ".7z" }
     if path and csDirectory.Exists(path) then -- 如果是文件夹
-        path = normalizeDirectoryPath(path)
-        pdfFileName = getDirBaseName(path)
+        path = pathUtil.normalizeDirPath(path)
+        pdfFileName = pathUtil.getDirBaseName(path)
         outputDir = path
         if merge then
             -- 合并分支也要把"预期输出路径"填好：Program 用它校验本次是否真的产出了 PDF，

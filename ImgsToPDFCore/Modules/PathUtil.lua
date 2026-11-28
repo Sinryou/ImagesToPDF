@@ -64,6 +64,34 @@ function PathUtil.dirName(path)
     return clean:match("([^/\\]+)$") or clean
 end
 
+--- 规范化目录路径：移除末尾多余分隔符，但保留 Windows 驱动器根目录的分隔符（如 "E:\"）
+-- 以及纯根斜杠（如 "\" 或 "/"），防止 "E:\" 被裁剪成驱动器相对路径 "E:"。
+function PathUtil.normalizeDirPath(path)
+    if not path or path == "" then return path end
+    local trimmed <const> = path:gsub("[/\\]+$", "")
+    if trimmed == "" then
+        return path:sub(1, 1)
+    end
+    if trimmed:match("^[A-Za-z]:$") and #path > 2 then
+        return trimmed .. "\\"
+    end
+    return trimmed
+end
+
+--- 提取目录对应的默认名称；驱动器根目录（如 "E:\"）或空路径回退到 fallback（默认 "Output"）。
+function PathUtil.getDirBaseName(dirPath, fallback)
+    local defaultName <const> = (fallback and fallback ~= "") and fallback or "Output"
+    local normalized <const> = PathUtil.normalizeDirPath(dirPath)
+    if not normalized or normalized == "" then
+        return defaultName
+    end
+    if normalized:match("^[A-Za-z]:[/\\]?$") or normalized:match("^[/\\]+$") then
+        return defaultName
+    end
+    local name <const> = normalized:match("([^/\\]+)$")
+    return (name and name ~= "") and name or defaultName
+end
+
 function PathUtil.listDirContents(dirPath)
     if not dirPath or not PathUtil.dirExist(dirPath) then
         return nil, "Directory does not exist: " .. tostring(dirPath)
