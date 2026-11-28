@@ -62,15 +62,15 @@ local pathNameCache = {}     -- 完整文件路径 -> 去扩展名的文件名
 local pathSegmentsCache = {} -- 路径 -> 按分隔符切分的段数组
 local versionCache = {}      -- 名称段 -> 去前导零的数字串数组（false 表示没有数字）
 
-local function getBaseName(filePath)
-    local name = pathNameCache[filePath]
+local function getLeafBaseName(fileName)
+    local name = pathNameCache[fileName]
     if name == nil then
-        if not filePath or filePath == "" then
+        if not fileName or fileName == "" then
             name = ""
         else
-            name = csPath.GetFileNameWithoutExtension(filePath) or ""
+            name = csPath.GetFileNameWithoutExtension(fileName) or ""
         end
-        pathNameCache[filePath] = name
+        pathNameCache[fileName] = name
     end
     return name
 end
@@ -159,6 +159,27 @@ local function compareNaturalName(name1, name2)
     return 0
 end
 
+-- 逐级自然排序路径；仅在比较文件时剥离末尾文件名的扩展名，保留全部父目录名中的点号。
+local function comparePathSegments(path1, path2, stripLeafExtension)
+    if path1 == path2 then return 0 end
+    local segs1 = getPathSegments(path1)
+    local segs2 = getPathSegments(path2)
+    local len1, len2 = #segs1, #segs2
+    local minLen = math.min(len1, len2)
+
+    for i = 1, minLen do
+        local s1 = (stripLeafExtension and i == len1) and getLeafBaseName(segs1[i]) or segs1[i]
+        local s2 = (stripLeafExtension and i == len2) and getLeafBaseName(segs2[i]) or segs2[i]
+        local cmp = compareNaturalName(s1, s2)
+        if cmp ~= 0 then return cmp end
+    end
+
+    if len1 ~= len2 then
+        return len1 < len2 and -1 or 1
+    end
+    return path1 < path2 and -1 or 1
+end
+
 -------------------------------------------------------------------
 ----***************************************************************
 ----Config for how to generate your images to pdf file
@@ -196,57 +217,17 @@ Config.FastQuality = 75
 Config.FlateLevel = 3
 
 -- func that you can order your input files
--- 图片文件排序的方法：提取文件名中的数字段做自然排序，
--- 数字段之间的分隔符不限（. _ - 空格、中文等均可），没有数字的文件排在最前
--- @param path1, path2: string; Full file path of the files to compare.
--- @return: int; If negative, file in path1 will be added to your pdf first.
+-- 文件路径自然排序的方法：按目录层级逐段提取数字段做自然排序
+-- （父目录保留完整名称，仅末端文件名剥离扩展名），没有数字的段排在最前
+-- @param filePath1, filePath2: string; Full file path of the files to compare.
+-- @return: int; If negative, file in filePath1 will be added to your pdf first.
 function Config:FilePathComparer(filePath1, filePath2)
-    local fileName1 = getBaseName(filePath1)
-    local fileName2 = getBaseName(filePath2)
-
-    local v1 = getVersionArray(fileName1)
-    local v2 = getVersionArray(fileName2)
-
-    if not v1 and not v2 then
-        if filePath1 == filePath2 then return 0 end
-        return filePath1 < filePath2 and -1 or 1
-    elseif not v1 then
-        return -1
-    elseif not v2 then
-        return 1
-    end
-
-    -- 核心逻辑：按位精确比较无符号数字串（无双精度截断风险）
-    local maxLen = math.max(#v1, #v2)
-    for i = 1, maxLen do
-        local n1 = v1[i] or "" -- 如果长度不足，补 0（""）比较（例如 1.1 和 1.1.1）
-        local n2 = v2[i] or ""
-
-        local cmp = compareBigUint(n1, n2)
-        if cmp ~= 0 then return cmp end
-    end
-
-    -- 如果数字部分完全一致，则按完整字符串排序
-    return filePath1 == filePath2 and 0 or (filePath1 < filePath2 and -1 or 1)
+    return comparePathSegments(filePath1, filePath2, true)
 end
 
 -- 逐级比较目录路径（不剥离末尾段的点号扩展名，避免 Vol.1 / Vol.2 / Vol.10 被截断成 Vol）
 function Config:DirectoryPathComparer(dirPath1, dirPath2)
-    if dirPath1 == dirPath2 then return 0 end
-    local segs1 = getPathSegments(dirPath1)
-    local segs2 = getPathSegments(dirPath2)
-    local len1, len2 = #segs1, #segs2
-    local minLen = math.min(len1, len2)
-
-    for i = 1, minLen do
-        local cmp = compareNaturalName(segs1[i], segs2[i])
-        if cmp ~= 0 then return cmp end
-    end
-
-    if len1 ~= len2 then
-        return len1 < len2 and -1 or 1
-    end
-    return dirPath1 < dirPath2 and -1 or 1
+    return comparePathSegments(dirPath1, dirPath2, false)
 end
 
 -- 递归收集子文件夹
