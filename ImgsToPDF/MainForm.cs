@@ -136,10 +136,10 @@ namespace ImgsToPDF {
             try {
                 bool isProcessing = _isProcessing;
                 SelectionState selection = _selection;
-                // 递归与合并子目录仅对路径模式下的真实文件夹生效；压缩包与两种合并模式一律禁用
+                // 递归与合并子目录仅对路径模式下的真实文件夹生效；压缩包、失效路径与两种合并模式一律禁用
                 // （压缩包由 Core 侧固定按「整体解压 + 递归生成单个 PDF」处理，config.lua 的既有行为）。
-                // IsRealDirectory/IsArchiveFile 每次实时重判文件系统，目录被删/网络盘断开后勾选随之收敛
-                bool supportsRecursion = selection.Mode == SelectionMode.None || (selection.Mode == SelectionMode.Path && !selection.IsArchiveFile);
+                // IsRealDirectory 每次实时重判文件系统，目录被删/网络盘断开后勾选随之收敛
+                bool supportsRecursion = selection.Mode == SelectionMode.None || selection.IsRealDirectory;
 
                 Recursive.Enabled = !isProcessing && supportsRecursion;
                 if (!supportsRecursion) {
@@ -430,6 +430,13 @@ namespace ImgsToPDF {
             else {
                 // 路径模式下 TargetPath 恒非空(IsStartable 已确保);显式守卫以完成可空性闭环
                 if (selection.TargetPath is not { Length: > 0 }) {
+                    return;
+                }
+                // 目标可能在选中之后、点击开始之前被外部删除或断开，发起前实时重判
+                if (!selection.IsStartable) {
+                    ImagePreviewHelper.ReplaceImage(PicInFolder, Properties.Resources.no_photo);
+                    SetFolderOverlay(null);
+                    SetSelection(selection);
                     return;
                 }
 
@@ -836,8 +843,9 @@ namespace ImgsToPDF {
             /// </summary>
             public bool IsRealDirectory => Mode == SelectionMode.Path && Directory.Exists(TargetPath);
 
-            /// <summary>路径模式且目标是受支持的压缩包文件（非目录、扩展名匹配）。</summary>
+            /// <summary>路径模式且目标是真实存在的受支持压缩包文件（非目录、文件存在且扩展名匹配）。</summary>
             public bool IsArchiveFile => Mode == SelectionMode.Path && !IsRealDirectory &&
+                File.Exists(TargetPath) &&
                 ImageContracts.ArchiveExtensions.Contains(Path.GetExtension(TargetPath));
 
             /// <summary>
