@@ -11,9 +11,33 @@ local csSearchOption = CS.System.IO.SearchOption
 -- add your local funcs below
 -- 建议在这个部分添加你自己要用到的函数
 
+-- 规范化目录路径：移除末尾多余分隔符，但保留 Windows 驱动器根目录的分隔符（如 "E:\"）
+-- 以及纯根斜杠（如 "\" 或 "/"），防止 "E:\" 被裁剪成驱动器相对路径 "E:"。
+local function normalizeDirectoryPath(path)
+    if not path or path == "" then return path end
+    local trimmed = path:gsub("[/\\]+$", "")
+    if trimmed == "" then
+        return path:sub(1, 1)
+    end
+    if trimmed:match("^[A-Za-z]:$") and #path > 2 then
+        return trimmed .. "\\"
+    end
+    return trimmed
+end
+
+-- 提取目录对应的默认 PDF 基础文件名：驱动器根（如 "E:\"）的 GetFileName 为空字符串，
+-- 此时回退为 "Output"，避免拼接出无主名的 ".pdf"。
+local function getDirBaseName(dirPath)
+    local name = csPath.GetFileName(dirPath)
+    if name and name ~= "" then
+        return name
+    end
+    return "Output"
+end
+
 -- 合并pdf
 local function mergePdfs(path)
-    path = (path or ""):gsub("[/\\]+$", "")
+    path = normalizeDirectoryPath(path or "")
 
     if not csDirectory.Exists(path) then return end
 
@@ -22,14 +46,14 @@ local function mergePdfs(path)
     for i = 0, subDirs.Length - 1 do
         local p = subDirs[i]
         local dirName = csPath.GetFileName(p)
-        table.insert(pdf2MergeList, p .. "/" .. dirName .. ".pdf")
+        table.insert(pdf2MergeList, csPath.Combine(p, dirName .. ".pdf"))
     end
 
-    local rootDirName = csPath.GetFileName(path)
-    table.insert(pdf2MergeList, path .. "/" .. rootDirName .. ".pdf")
+    local rootDirName = getDirBaseName(path)
+    table.insert(pdf2MergeList, csPath.Combine(path, rootDirName .. ".pdf"))
     -- PDFWrapper.PdfMerge(pdf2MergeList, path.."/"..rootDirName .."_Merged.pdf")
     -- PDFWrapper.PdfMergeWithHierarchicalOutlines(pdf2MergeList, path.."/"..rootDirName .."_Merged.pdf")
-    PDFWrapper.PdfMergeWithDeepOutlines(pdf2MergeList, path .. "/" .. rootDirName .. "_Merged.pdf", path)
+    PDFWrapper.PdfMergeWithDeepOutlines(pdf2MergeList, csPath.Combine(path, rootDirName .. "_Merged.pdf"), path)
 end
 
 -- 排序辅助缓存：排序过程中同一个路径会被比较 O(log n) 次，
@@ -90,8 +114,8 @@ local Config = {}
 local pdfFileName
 local outputDir
 function Config.PathToSave()
-    if not outputDir or not pdfFileName then return nil end
-    return table.concat({ outputDir, "/", pdfFileName, ".pdf" })
+    if not outputDir or not pdfFileName or pdfFileName == "" then return nil end
+    return csPath.Combine(outputDir, pdfFileName .. ".pdf")
 end
 
 -- page size of the output pdf file
@@ -171,8 +195,8 @@ function Config:PreProcess(...)
     versionCache = {}
     local compressSuffix = { ".zip", ".rar", ".7z" }
     if path and csDirectory.Exists(path) then -- 如果是文件夹
-        path = path:gsub("[/\\]+$", "")
-        pdfFileName = csPath.GetFileName(path) or "Output"
+        path = normalizeDirectoryPath(path)
+        pdfFileName = getDirBaseName(path)
         outputDir = path
         if merge then
             -- 合并分支也要把"预期输出路径"填好：Program 用它校验本次是否真的产出了 PDF，
@@ -217,7 +241,7 @@ function Config:PreProcess(...)
     pdfFileName = (baseName and baseName ~= "") and baseName or "Output"
     local dir = csPath.GetDirectoryName(path)
     outputDir = (dir and dir ~= "") and dir or "."
-    tempExtraPath = outputDir .. "/" .. pdfFileName .. os.date("%Y%m%d%H%M%S")
+    tempExtraPath = csPath.Combine(outputDir, pdfFileName .. os.date("%Y%m%d%H%M%S"))
 
     -- 只有确实是加密包才去问密码。否则把解压失败的真实原因（条目非法、磁盘错误等）
     -- 直接上报，免得像以前那样一律提示"密码为空或错误"，用户输多少次密码都没用。
