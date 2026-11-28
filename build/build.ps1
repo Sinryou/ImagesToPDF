@@ -152,7 +152,7 @@ function Find-MSBuild {
     }
 
     throw "未找到 MSBuild.exe。请安装 Visual Studio 2026（18.0+）或对应版本的 Build Tools，" +
-          "并勾选 MSBuild 与 .NET Framework 4.8 目标包组件。"
+          "并勾选 '.NET 桌面开发' 工作负载（目标框架 4.8.1 的引用程序集由 NuGet 自动还原，无需安装 Developer Pack）。"
 }
 
 $msbuildPath = Find-MSBuild

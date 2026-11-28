@@ -20,10 +20,11 @@
 ## 环境要求
 
 - **操作系统**：Windows 10 / 11 或 Windows Server（64位）
-- **目标框架**：.NET Framework 4.8 Developer Pack
+- **目标框架**：.NET Framework 4.8.1（`net481`）
+  - 目标引用程序集由 NuGet 包 `Microsoft.NETFramework.ReferenceAssemblies.net481` 在还原时自动提供，
+    **无需单独安装 4.8.1 Developer Pack**（SDK 风格工程默认行为）
 - **构建工具**：Visual Studio 2026（18.0+）或对应版本的 Visual Studio Build Tools，包含以下工作负载或组件：
   - `.NET 桌面开发` (包含 MSBuild 及 C# 编译器)
-  - `.NET Framework 4.8 目标包`
 - **Shell 环境**：PowerShell 5.1+ 或 PowerShell 7+ (pwsh)
 - **可选工具**：[Inno Setup 6](https://jrsoftware.org/isinfo.php)（用于生成 `.exe` 安装程序）
 

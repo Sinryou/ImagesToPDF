@@ -15,9 +15,9 @@
 | [Lua](https://www.lua.org/)（嵌入在 `xlua.dll` 中） | MIT | Copyright © 1994–2025 Lua.org, PUC-Rio | `xlua.dll` |
 | [libwebp](https://chromium.googlesource.com/webm/libwebp) | BSD-3-Clause | Copyright (c) 2010, Google Inc. | `libwebp_x64.dll` |
 | [WebP-wrapper](https://github.com/JosePineiro/WebP-wrapper)（源码内嵌） | MIT | Jose M. Piñeiro | `ImgsToPDFCore/WebPWrapper.cs` |
-| Microsoft .NET 支持库<br> | MIT | © Microsoft Corporation | `Microsoft.Bcl.AsyncInterfaces.dll`、`System.Buffers.dll`、`System.Memory.dll`、`System.Numerics.Vectors.dll`、`System.Runtime.CompilerServices.Unsafe.dll`、`System.Text.Encoding.CodePages.dll`、`System.Threading.Tasks.Extensions.dll`（`System.ValueTuple` 由 .NET Framework 4.8 自带，不单独分发） |
+| Microsoft .NET 支持库<br> | MIT | © Microsoft Corporation | `Microsoft.Bcl.AsyncInterfaces.dll`、`System.Buffers.dll`、`System.Memory.dll`、`System.Numerics.Vectors.dll`、`System.Runtime.CompilerServices.Unsafe.dll`、`System.Text.Encoding.CodePages.dll`、`System.Threading.Tasks.Extensions.dll`（`System.ValueTuple` 由 .NET Framework 4.8.1 自带，不单独分发） |
 
-`.NET Framework 4.8` 运行时本身由微软提供、不随本项目分发，遵循其自身的许可条款。
+`.NET Framework 4.8.1` 运行时本身由微软提供、不随本项目分发，遵循其自身的许可条款。
 
 ---
 
