@@ -15,7 +15,9 @@ namespace ImgsToPDF.Core {
         /// 运行时属性类型仍为 Rectangle(并非 Nullable&lt;T&gt;),XLua 仍按 nil/对象映射且调用方须显式判空。
         /// </summary>
         iTextSharp.text.Rectangle? PageSizeToSave { get; set; }
+        /// <summary>可选的文件路径比较器；为 nil 或未定义时由 Core 回落到自然排序。</summary>
         int FilePathComparer(string a, string b);
+        /// <summary>可选的目录路径比较器；为 nil 或未定义时由 Core 回落到自然排序。</summary>
         int DirectoryPathComparer(string a, string b);
         void PreProcess(string directoryPath, Layout layout, bool fastFlag, bool merge);
         void PostProcess();

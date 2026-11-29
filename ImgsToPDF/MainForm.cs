@@ -298,7 +298,7 @@ namespace ImgsToPDF {
             if (imageFiles == null || imageFiles.Count == 0) return;
 
             // 自然排序（与 Windows 资源管理器文件排序规则一致）
-            imageFiles.Sort(FolderScanner.NaturalPathComparer.Instance);
+            imageFiles.Sort(NaturalPathComparer.Instance);
 
             // 获取第一张可读图片生成高清缩略图
             Bitmap? preview = null;
@@ -332,7 +332,7 @@ namespace ImgsToPDF {
             if (pdfFiles == null || pdfFiles.Count == 0) return;
 
             // 自然排序（与 Windows 资源管理器文件排序规则一致）
-            pdfFiles.Sort(FolderScanner.NaturalPathComparer.Instance);
+            pdfFiles.Sort(NaturalPathComparer.Instance);
 
             ImagePreviewHelper.ReplaceImage(PicInFolder, Properties.Resources.pdf);
             SetFolderOverlay(null); // PDF 合并模式不需要文件夹角标

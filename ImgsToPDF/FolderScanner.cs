@@ -10,23 +10,9 @@ using System.Threading;
 namespace ImgsToPDF {
     /// <summary>
     /// 文件系统与目录树扫描服务。
-    /// 负责按自然排序规则进行路径比较，以非递归 DFS 显式栈遍历文件夹并过滤重解析点与受支持的图片类型。
+    /// 以非递归 DFS 显式栈遍历文件夹并过滤重解析点与受支持的图片类型，排序委托给共享的 <see cref="NaturalPathComparer"/>。
     /// </summary>
     internal static class FolderScanner {
-        /// <summary>
-        /// 遵循 Windows 资源管理器自然排序规范的字符串比较器
-        /// </summary>
-        public sealed class NaturalPathComparer : IComparer<string> {
-            public static readonly NaturalPathComparer Instance = new();
-            // IComparer 契约允许传入 null,此处显式标注并保持既有的 null 处理分支
-            public int Compare(string? x, string? y) {
-                if (ReferenceEquals(x, y)) return 0;
-                if (x == null) return -1;
-                if (y == null) return 1;
-                return NativeMethods.StrCmpLogicalW(x, y);
-            }
-        }
-
         /// <summary>
         /// 检查指定文件夹中是否包含至少一张受支持的图片文件。
         /// 使用 EnumerateFiles 惰性枚举，遇到第一张有效图片即返回 true，避免全量遍历产生的性能损耗。

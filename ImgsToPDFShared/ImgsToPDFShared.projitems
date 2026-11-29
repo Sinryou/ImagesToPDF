@@ -13,6 +13,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)ImageExif.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)LayoutContracts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IpcContracts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)NativeMethods.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)NaturalPathComparer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WebPWrapper.cs" />
   </ItemGroup>
 </Project>

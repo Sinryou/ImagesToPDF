@@ -1,6 +1,8 @@
 local common = require("Modules.Common")
 local pathUtil = require("Modules.PathUtil")
-local naturalSort = require("Modules.NaturalSort")
+-- 如需启用 Lua 侧自然排序示例，可取消下方注释：
+-- local naturalSort = require("Modules.NaturalSort")
+local naturalSort = nil
 
 local iPageSize = CS.iTextSharp.text.PageSize
 local iRectangle = CS.iTextSharp.text.Rectangle
@@ -71,18 +73,21 @@ Config.FastQuality = 75
 Config.FlateLevel = 3
 
 -- func that you can order your input files
--- 文件路径自然排序的方法：按目录层级逐段提取数字段做自然排序
--- （父目录保留完整名称，仅末端文件名剥离扩展名），没有数字的段排在最前
+-- 自定义文件路径比较器（默认 nil，由 Core 回落至内置自然排序，Windows 下为 StrCmpLogicalW）。
+-- 如需在 Lua 中覆盖排序规则，可取消下方注释或替换为自定义比较函数（返回负整数/0/正整数）：
 -- @param filePath1, filePath2: string; Full file path of the files to compare.
 -- @return: int; If negative, file in filePath1 will be added to your pdf first.
-function Config:FilePathComparer(filePath1, filePath2)
-    return naturalSort.compareFiles(filePath1, filePath2)
-end
+Config.FilePathComparer = nil
+-- function Config:FilePathComparer(filePath1, filePath2)
+--     return naturalSort.compareFiles(filePath1, filePath2)
+-- end
 
--- 逐级比较目录路径（不剥离末尾段的点号扩展名，避免 Vol.1 / Vol.2 / Vol.10 被截断成 Vol）
-function Config:DirectoryPathComparer(dirPath1, dirPath2)
-    return naturalSort.compareDirectories(dirPath1, dirPath2)
-end
+-- 自定义目录路径比较器（默认 nil，由 Core 回落至内置自然排序，Windows 下为 StrCmpLogicalW；
+-- 与 FilePathComparer 相互独立，可只覆写其中之一）。
+Config.DirectoryPathComparer = nil
+-- function Config:DirectoryPathComparer(dirPath1, dirPath2)
+--     return naturalSort.compareDirectories(dirPath1, dirPath2)
+-- end
 
 -- 递归收集子文件夹
 local function collectSubfolders(rootPath, out)
@@ -104,8 +109,10 @@ local tempExtraPath
 -- 定义开始前要进行的动作
 function Config:PreProcess(...)
     local path, layout, fastFlag, merge = ...
-    -- 每次任务开始前清空排序缓存，避免跨任务残留
-    naturalSort.clearCache()
+    -- 若用户启用了 Modules.NaturalSort，每次任务开始前清空排序缓存，避免跨任务残留
+    if naturalSort then
+        naturalSort.clearCache()
+    end
     local compressSuffix = { ".zip", ".rar", ".7z" }
     if path and csDirectory.Exists(path) then -- 如果是文件夹
         path = pathUtil.normalizeDirPath(path)

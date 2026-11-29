@@ -132,7 +132,7 @@ namespace ImgsToPDF.Core {
             try {
                 result.AddRange(Directory.EnumerateFiles(directoryPath)
                     .Where(p => ImageContracts.ImageExtensions.Contains(Path.GetExtension(p)))
-                    .OrderBy(p => p, StringLenComparer.Instance));
+                    .OrderBy(p => p, CSGlobal.GetFilePathComparer()));
             }
             catch (Exception ex) {
                 Console.Error.WriteLine($"[ImgsToPDFCore] Failed to enumerate '{directoryPath}': {ex.GetType().Name}: {ex.Message}");
@@ -167,7 +167,9 @@ namespace ImgsToPDF.Core {
                 CommonUtils.ReportFailure("No source folder was provided; no PDF was generated.");
                 return 0;
             }
-            Array.Sort(directoryPaths, DirectoryPathComparer.Instance);
+            // 目录顺序优先使用 config.lua 的 DirectoryPathComparer，未配置时回落到自然排序（StrCmpLogicalW），
+            // 不信任压缩包解压器返回的迭代次序。
+            Array.Sort(directoryPaths, CSGlobal.GetDirectoryPathComparer());
             var folders = new List<List<string>>();
             foreach (var directoryPath in directoryPaths) {
                 CSGlobal.ThrowIfCancelled();
@@ -191,7 +193,7 @@ namespace ImgsToPDF.Core {
                 CommonUtils.ReportFailure("No image file was provided; no PDF was generated.");
                 return 0;
             }
-            var validImages = imageFiles.Where(File.Exists).OrderBy(p => p, StringLenComparer.Instance).ToList();
+            var validImages = imageFiles.Where(File.Exists).OrderBy(p => p, CSGlobal.GetFilePathComparer()).ToList();
             if (validImages.Count == 0) {
                 CommonUtils.ReportFailure("No valid existing image file was found; no PDF was generated.");
                 return 0;
@@ -309,20 +311,21 @@ namespace ImgsToPDF.Core {
     }
 
     /// <summary>
-    /// 给文件名排序的方法，不使用默认的排序方法，委托在 Lua (config.lua) 里实现
+    /// 文件路径排序器：config.lua 中 FilePathComparer 有值时委托 Lua 实现，否则回落到自然排序。
     /// </summary>
     internal sealed class StringLenComparer : IComparer<string> {
         public static readonly StringLenComparer Instance = new();
 
         private StringLenComparer() { }
 
-        public int Compare(string x, string y) {
-            return CSGlobal.RequireConfig().FilePathComparer(x, y);
+        public int Compare(string? x, string? y) {
+            return CSGlobal.CompareFilePaths(x, y);
         }
     }
 
     /// <summary>
-    /// 目录路径排序器：委派给 Lua 的 DirectoryPathComparer，不把目录名中的点号（如 Vol.10）当作文件扩展名剥离。
+    /// 目录路径排序器：config.lua 中 DirectoryPathComparer 有值时委托 Lua 实现（不把目录名中的
+    /// 点号（如 Vol.10）当作文件扩展名剥离），否则回落到自然排序。
     /// </summary>
     internal sealed class DirectoryPathComparer : IComparer<string> {
         public static readonly DirectoryPathComparer Instance = new();
@@ -330,9 +333,6 @@ namespace ImgsToPDF.Core {
         private DirectoryPathComparer() { }
 
         public int Compare(string? x, string? y) {
-            if (ReferenceEquals(x, y)) return 0;
-            if (x == null) return -1;
-            if (y == null) return 1;
             return CSGlobal.CompareDirectoryPaths(x, y);
         }
     }

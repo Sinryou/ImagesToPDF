@@ -139,8 +139,8 @@ namespace ImgsToPDF {
 
             // 并发任务完成顺序不确定，返回前按自然路径序稳定排列
             return (
-                [.. failureQueue.OrderBy(issue => issue.TargetPath, FolderScanner.NaturalPathComparer.Instance)],
-                [.. warningQueue.OrderBy(issue => issue.TargetPath, FolderScanner.NaturalPathComparer.Instance)]
+                [.. failureQueue.OrderBy(issue => issue.TargetPath, NaturalPathComparer.Instance)],
+                [.. warningQueue.OrderBy(issue => issue.TargetPath, NaturalPathComparer.Instance)]
             );
         }
 

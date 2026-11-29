@@ -18,7 +18,7 @@ namespace ImgsToPDF.Core {
         /// <param name="outFile">合并生成的文件名称;可为 null(Lua 侧输出名未就绪时为 nil),交由 AtomicFileWriter 上报失败</param>
         public static void PdfMerge(List<string> inFiles, string? outFile) {
             CSGlobal.ThrowIfCancelled();
-            inFiles.Sort(StringLenComparer.Instance);
+            inFiles.Sort(CSGlobal.GetFilePathComparer());
             AtomicFileWriter.WriteToFile(outFile, stream => {
                 var doc = new Document();
                 var pdf = new PdfCopy(doc, stream);
@@ -47,7 +47,7 @@ namespace ImgsToPDF.Core {
 
         public static void PdfMergeWithHierarchicalOutlines(List<string> inFiles, string? outFile) {
             CSGlobal.ThrowIfCancelled();
-            inFiles.Sort(StringLenComparer.Instance);
+            inFiles.Sort(CSGlobal.GetFilePathComparer());
 
             // 用于缓存已经创建过的文件夹书签，避免重复创建
             var folderOutlineCache = new Dictionary<string, PdfOutline>();
@@ -175,9 +175,9 @@ namespace ImgsToPDF.Core {
         /// <summary>
         /// 多级书签合并的源 PDF 排序：先按所属目录在目录树中的前序自然位置排序
         /// （保证各卷/章节不交叉，且父目录自身的同名 PDF 紧贴在子目录之前），
-        /// 同一目录内的多个 PDF 再交由 FilePathComparer 排序。
+        /// 同一目录内的多个 PDF 再交由当前文件比较器排序。
         /// </summary>
-        private static int CompareForDeepMerge(string? a, string? b) {
+        private static int CompareForDeepMerge(string? a, string? b, IComparer<string> fileComparer, IComparer<string> directoryComparer) {
             if (ReferenceEquals(a, b)) return 0;
             if (a == null) return -1;
             if (b == null) return 1;
@@ -185,9 +185,9 @@ namespace ImgsToPDF.Core {
             string dirA = NormalizeDir(Path.GetDirectoryName(a));
             string dirB = NormalizeDir(Path.GetDirectoryName(b));
             if (string.Equals(dirA, dirB, StringComparison.OrdinalIgnoreCase)) {
-                return StringLenComparer.Instance.Compare(a, b);
+                return fileComparer.Compare(a, b);
             }
-            return DirectoryPathComparer.Instance.Compare(dirA, dirB);
+            return directoryComparer.Compare(dirA, dirB);
         }
 
         /// <summary>
@@ -199,7 +199,11 @@ namespace ImgsToPDF.Core {
         /// </summary>
         public static void PdfMergeWithDeepOutlines(List<string> inFiles, string? outFile, string rootPath) {
             CSGlobal.ThrowIfCancelled();
-            inFiles.Sort(CompareForDeepMerge);
+            // 文件/目录比较器在排序前解析一次并注入，避免比较过程中反复探测 config.lua；
+            // 默认（config.lua 未定义对应比较器）时两者都回落到自然排序。
+            var fileComparer = CSGlobal.GetFilePathComparer();
+            var directoryComparer = CSGlobal.GetDirectoryPathComparer();
+            inFiles.Sort((a, b) => CompareForDeepMerge(a, b, fileComparer, directoryComparer));
             string root = NormalizeDir(rootPath);
 
             // 1. 预扫描：算出每个源文件在合并结果中的起始页；读不出来的 PDF 直接跳过（单个坏文件不该毁掉整次合并）

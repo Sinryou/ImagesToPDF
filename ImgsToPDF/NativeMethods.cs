@@ -12,9 +12,8 @@ namespace ImgsToPDF {
         private const int IDC_HAND = 32649;
         public const int SW_RESTORE = 9;
 
-        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        public static extern int StrCmpLogicalW(string psz1, string psz2);
+        // 自然排序比较 StrCmpLogicalW 已上移至 ImgsToPDF.Shared.NativeMethods（Core/GUI 共用），
+        // 此处不再重复声明。
 
         [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

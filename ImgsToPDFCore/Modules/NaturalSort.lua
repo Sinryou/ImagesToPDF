@@ -76,36 +76,36 @@ local function getPathSegments(path)
     return segs
 end
 
+-- 路径大小写敏感性跟随宿主系统：Windows 忽略大小写（"D:\A" 与 "d:\a" 是同一目录，
+-- 仅大小写不同应返回 0 以继续深入比较子段）；POSIX 区分大小写，必须在当段即决出先后，
+-- 否则 "A/sub" 与 "a/sub" 会被混排并破坏多级书签合并的前序分组。
+local isCaseSensitiveFS <const> = package.config:sub(1, 1) ~= "\\"
+
 --- 按自然序比较单个名称段（无数字段最前，数字段精确数值比较，其余忽略大小写比较；
--- 仅大小写不同时返回 0，留待完整路径末位兜底，避免父目录大小写差异打断深层子路径排序）
+-- 仅在大小写不敏感的 Windows 上对大小写差异返回 0 以便延续至子路径，
+-- POSIX 上按精确字节序当场决出次序，保证大小写不同的同名目录绝不混排）
 local function compareNaturalName(name1, name2)
     if name1 == name2 then return 0 end
     local v1 <const> = getVersionArray(name1)
     local v2 <const> = getVersionArray(name2)
 
-    if not v1 and not v2 then
-        local l1 <const>, l2 <const> = name1:lower(), name2:lower()
-        if l1 ~= l2 then
-            return l1 < l2 and -1 or 1
-        end
-        return 0
-    elseif not v1 then
+    if not v1 and v2 then
         return -1
-    elseif not v2 then
+    elseif v1 and not v2 then
         return 1
-    end
-
-    local maxLen <const> = math.max(#v1, #v2)
-    for i = 1, maxLen do
-        local cmp <const> = compareBigUint(v1[i] or "", v2[i] or "")
-        if cmp ~= 0 then return cmp end
+    elseif v1 and v2 then
+        local maxLen <const> = math.max(#v1, #v2)
+        for i = 1, maxLen do
+            local cmp <const> = compareBigUint(v1[i] or "", v2[i] or "")
+            if cmp ~= 0 then return cmp end
+        end
     end
 
     local l1 <const>, l2 <const> = name1:lower(), name2:lower()
     if l1 ~= l2 then
         return l1 < l2 and -1 or 1
     end
-    return 0
+    return isCaseSensitiveFS and (name1 < name2 and -1 or 1) or 0
 end
 
 --- 逐级自然排序路径；仅在比较文件时剥离末尾文件名的扩展名，保留全部父目录名中的点号。

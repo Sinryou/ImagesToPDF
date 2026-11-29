@@ -1,3 +1,4 @@
+using ImgsToPDF.Shared;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -25,6 +26,7 @@ namespace ImgsToPDF.Core {
         public static readonly LuaEnv luaEnv = new();
         #endregion
         private static IConfig? _luaConfig;
+        private static bool _hasFilePathComparer;
         private static bool _hasDirectoryPathComparer;
 
         /// <summary>
@@ -36,17 +38,32 @@ namespace ImgsToPDF.Core {
             get => _luaConfig;
             set {
                 _luaConfig = value;
-                if (value == null) {
-                    _hasDirectoryPathComparer = false;
-                    return;
-                }
-                try {
-                    using var fn = luaEnv.Global.GetInPath<LuaFunction?>("config.DirectoryPathComparer");
-                    _hasDirectoryPathComparer = fn != null;
-                }
-                catch {
-                    _hasDirectoryPathComparer = false;
-                }
+                RefreshComparers();
+            }
+        }
+
+        /// <summary>
+        /// 探测 config.lua 中是否定义了有效的 FilePathComparer / DirectoryPathComparer 函数。
+        /// 仅检查存在性并立即释放 LuaFunction 引用，避免 LuaEnv.Dispose 时残留回调引用；
+        /// 每次排序入口调用一次，使 PreProcess 内动态修改比较器也能及时生效且热路径无探查开销。
+        /// </summary>
+        public static void RefreshComparers() {
+            if (_luaConfig == null) {
+                _hasFilePathComparer = false;
+                _hasDirectoryPathComparer = false;
+                return;
+            }
+            _hasFilePathComparer = HasLuaFunction("config.FilePathComparer");
+            _hasDirectoryPathComparer = HasLuaFunction("config.DirectoryPathComparer");
+        }
+
+        private static bool HasLuaFunction(string luaPath) {
+            try {
+                using var fn = luaEnv.Global.GetInPath<LuaFunction?>(luaPath);
+                return fn != null;
+            }
+            catch {
+                return false;
             }
         }
 
@@ -60,14 +77,47 @@ namespace ImgsToPDF.Core {
         }
 
         /// <summary>
-        /// 比较目录路径（不剥离末尾段扩展名）。若用户自定义旧版 config.lua 未实现 DirectoryPathComparer，
-        /// 则安全回退到 FilePathComparer，保持向后兼容。
+        /// 解析当前应使用的文件路径比较器：config.lua 中 FilePathComparer 有有效函数时使用 Lua 排序，
+        /// 否则回落到共享的段级自然排序（Windows 下为 StrCmpLogicalW）。
         /// </summary>
-        public static int CompareDirectoryPaths(string x, string y) {
-            var config = RequireConfig();
-            return _hasDirectoryPathComparer
-                ? config.DirectoryPathComparer(x, y)
-                : config.FilePathComparer(x, y);
+        public static IComparer<string> GetFilePathComparer() {
+            RefreshComparers();
+            return _hasFilePathComparer ? StringLenComparer.Instance : NaturalPathComparer.FileInstance;
+        }
+
+        /// <summary>
+        /// 解析当前应使用的目录路径比较器：config.lua 中 DirectoryPathComparer 有有效函数时使用 Lua 排序，
+        /// 否则回落到共享的段级自然排序（Windows 下为 StrCmpLogicalW，不剥离点号扩展名）。
+        /// </summary>
+        public static IComparer<string> GetDirectoryPathComparer() {
+            RefreshComparers();
+            return _hasDirectoryPathComparer ? DirectoryPathComparer.Instance : NaturalPathComparer.DirectoryInstance;
+        }
+
+        /// <summary>
+        /// 比较文件路径：config.lua 中 FilePathComparer 存在时调用 Lua 实现，否则回落到自然排序。
+        /// </summary>
+        public static int CompareFilePaths(string? x, string? y) {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x == null) return -1;
+            if (y == null) return 1;
+            if (_hasFilePathComparer && _luaConfig != null) {
+                return _luaConfig.FilePathComparer(x, y);
+            }
+            return NaturalPathComparer.FileInstance.Compare(x, y);
+        }
+
+        /// <summary>
+        /// 比较目录路径：config.lua 中 DirectoryPathComparer 存在时调用 Lua 实现，否则回落到自然排序。
+        /// </summary>
+        public static int CompareDirectoryPaths(string? x, string? y) {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x == null) return -1;
+            if (y == null) return 1;
+            if (_hasDirectoryPathComparer && _luaConfig != null) {
+                return _luaConfig.DirectoryPathComparer(x, y);
+            }
+            return NaturalPathComparer.DirectoryInstance.Compare(x, y);
         }
 
         /// <summary>
@@ -114,7 +164,7 @@ namespace ImgsToPDF.Core {
         /// </summary>
         public static string? WaitForStdinLine(TimeSpan timeout) {
             try {
-                if (_stdinLineQueue.TryTake(out string line, (int)timeout.TotalMilliseconds)) {
+                if (_stdinLineQueue.TryTake(out string? line, (int)timeout.TotalMilliseconds)) {
                     return line;
                 }
             }

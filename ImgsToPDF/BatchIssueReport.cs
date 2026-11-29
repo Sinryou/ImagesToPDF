@@ -1,4 +1,5 @@
 using ImgsToPDF.Localization;
+using ImgsToPDF.Shared;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -343,7 +344,7 @@ namespace ImgsToPDF {
 
                 string pathA = a.TargetPaths.Count > 0 ? a.TargetPaths[0] : string.Empty;
                 string pathB = b.TargetPaths.Count > 0 ? b.TargetPaths[0] : string.Empty;
-                return FolderScanner.NaturalPathComparer.Instance.Compare(pathA, pathB);
+                return NaturalPathComparer.Instance.Compare(pathA, pathB);
             });
 
             return groups;
@@ -382,7 +383,7 @@ namespace ImgsToPDF {
                 }
             }
 
-            orderedTargets.Sort(FolderScanner.NaturalPathComparer.Instance);
+            orderedTargets.Sort(NaturalPathComparer.Instance);
 
             var mergedLines = new List<IssueLineEntry>(lineOrder.Count);
             foreach (var pattern in lineOrder) {
