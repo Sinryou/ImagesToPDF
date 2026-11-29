@@ -1,8 +1,9 @@
 using ImgsToPDF.Shared;
 using iTextSharp.text;
 using System;
-using System.Collections.Generic;
+using System.Buffers;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
@@ -118,6 +119,39 @@ namespace ImgsToPDF.Core {
         }
 
         /// <summary>
+        /// 判断 GDI+ 图像是否携带透明通道（覆盖 ARGB 像素格式及带透明调色板的 GIF/索引 PNG）
+        /// </summary>
+        private static bool HasAlphaChannel(System.Drawing.Image img) {
+            if (System.Drawing.Image.IsAlphaPixelFormat(img.PixelFormat) ||
+                (img.Flags & (int)ImageFlags.HasAlpha) != 0) {
+                return true;
+            }
+            if ((img.PixelFormat & PixelFormat.Indexed) != 0) {
+                try {
+                    var entries = img.Palette.Entries;
+                    for (int i = 0; i < entries.Length; i++) {
+                        if (entries[i].A < byte.MaxValue) {
+                            return true;
+                        }
+                    }
+                }
+                catch (Exception ex) {
+                    System.Diagnostics.Debug.WriteLine($"[ImgsToPDFCore] Failed to inspect image palette: {ex.Message}");
+                }
+            }
+            return false;
+        }
+
+        private static void SaveAsJpeg(System.Drawing.Image img, Stream outMs, EncoderParameters encoderParams) {
+            if (JpegCodec != null) {
+                img.Save(outMs, JpegCodec, encoderParams);
+            }
+            else {
+                img.Save(outMs, ImageFormat.Jpeg);
+            }
+        }
+
+        /// <summary>
         /// 将 Image 压缩为指定质量的 JPEG 字节流（支持透明通道白底铺垫，防止透明背景变黑）
         /// </summary>
         public static byte[] CompressToJpeg(System.Drawing.Image img, long quality) {
@@ -125,27 +159,26 @@ namespace ImgsToPDF.Core {
             using var encoderParams = new EncoderParameters(1);
             encoderParams.Param[0] = new EncoderParameter(Encoder.Quality, quality);
 
-            // 如果原图带透明通道（如 PNG），绘制到白色背景画布上，避免转 JPEG 后透明区域变黑
-            if (System.Drawing.Image.IsAlphaPixelFormat(img.PixelFormat)) {
+            // 如果原图带透明通道（含 ARGB 及带透明调色板的 GIF/索引 PNG），绘制到白色背景画布上，避免转 JPEG 后透明区域变黑
+            if (HasAlphaChannel(img)) {
                 using var canvas = new Bitmap(img.Width, img.Height, PixelFormat.Format24bppRgb);
                 using (var g = Graphics.FromImage(canvas)) {
                     g.Clear(Color.White);
-                    g.DrawImage(img, 0, 0, img.Width, img.Height);
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.DrawImage(
+                        img,
+                        new System.Drawing.Rectangle(0, 0, img.Width, img.Height),
+                        0,
+                        0,
+                        img.Width,
+                        img.Height,
+                        GraphicsUnit.Pixel);
                 }
-                if (JpegCodec != null) {
-                    canvas.Save(outMs, JpegCodec, encoderParams);
-                }
-                else {
-                    canvas.Save(outMs, ImageFormat.Jpeg);
-                }
+                SaveAsJpeg(canvas, outMs, encoderParams);
             }
             else {
-                if (JpegCodec != null) {
-                    img.Save(outMs, JpegCodec, encoderParams);
-                }
-                else {
-                    img.Save(outMs, ImageFormat.Jpeg);
-                }
+                SaveAsJpeg(img, outMs, encoderParams);
             }
 
             return outMs.ToArray();
@@ -162,11 +195,11 @@ namespace ImgsToPDF.Core {
         }
 
         /// <summary>
-        /// WebP 无损快路径：libwebp 直接解码为紧密排列的 RGB 像素，经 iTextSharp 的 ImgRaw
-        /// 只做一次 Flate 写入 PDF，不再经过「GDI+ Bitmap → 编码 PNG/BMP → iText 再解析」的往返。
+        /// WebP 无损快路径：libwebp 直接解码为紧密排列的 RGB / RGBA 像素，经 iTextSharp 的 ImgRaw
+        /// 只做一次 Flate 写入 PDF（带透明像素时拆出 8 位 /SMask），不再经过「GDI+ Bitmap → 编码 PNG/BMP → iText 再解析」的往返。
         /// EXIF 方向改为记录到 PageImage.Orientation，由 PdfComposer.GetOrientationMatrix
         /// 在排版期用仿射矩阵应用（与 JPEG 路径一致），省掉一次全图像素旋转。
-        /// --fast（需要 JPEG 重编码）与带 alpha（需要 /SMask）的图仍沿用原位图路径。
+        /// 仅 --fast（需要 JPEG 重编码）沿用原位图路径。
         /// </summary>
         private static PageImage LoadWebPPageImage(string imagePath, bool fastFlag) {
             byte[] rawWebP = File.ReadAllBytes(imagePath);
@@ -175,18 +208,61 @@ namespace ImgsToPDF.Core {
             using WebP webp = new();
             webp.GetInfo(rawWebP, out int width, out int height, out bool hasAlpha, out _, out _);
 
-            if (fastFlag || hasAlpha) {
+            if (fastFlag) {
                 using var bitmap = DecodeWebPBitmap(webp, rawWebP, orientation);
-                return new PageImage(GetImageInstance(bitmap, fastFlag));
+                return new PageImage(GetImageInstance(bitmap, fastFlag: true));
             }
 
-            int stride = checked(width * 3);
-            int pixelBytes = checked(stride * height);
-            byte[] rgb = new byte[pixelBytes];
-            webp.DecodeInto(rawWebP, rgb, width, height, wantAlpha: false);
+            int bpp = hasAlpha ? 4 : 3;
+            long needed = (long)width * height * bpp;
+            if (width <= 0 || height <= 0 || needed > int.MaxValue) {
+                throw new InvalidOperationException($"Invalid WebP dimensions: {width}x{height}");
+            }
 
-            var image = iTextSharp.text.Image.GetInstance(width, height, 3, 8, rgb);
-            if (GetFlateLevel() is int level) {
+            int pixelCount = width * height;
+            int? flateLevel = GetFlateLevel();
+            iTextSharp.text.Image image;
+
+            if (!hasAlpha) {
+                byte[] rgb = new byte[pixelCount * 3];
+                webp.DecodeInto(rawWebP, rgb, width, height, wantAlpha: false);
+                image = iTextSharp.text.Image.GetInstance(width, height, 3, 8, rgb);
+            }
+            else {
+                int rgbaBytes = pixelCount * 4;
+                byte[] rgb = new byte[pixelCount * 3];
+                byte[] alpha = new byte[pixelCount];
+                bool hasActualAlpha = false;
+                byte[] rgba = ArrayPool<byte>.Shared.Rent(rgbaBytes);
+                try {
+                    webp.DecodeInto(rawWebP, rgba, width, height, wantAlpha: true);
+                    for (int i = 0, s = 0, d = 0; i < pixelCount; i++, s += 4, d += 3) {
+                        rgb[d] = rgba[s];
+                        rgb[d + 1] = rgba[s + 1];
+                        rgb[d + 2] = rgba[s + 2];
+                        byte a = rgba[s + 3];
+                        alpha[i] = a;
+                        if (a != byte.MaxValue) {
+                            hasActualAlpha = true;
+                        }
+                    }
+                }
+                finally {
+                    ArrayPool<byte>.Shared.Return(rgba);
+                }
+
+                image = iTextSharp.text.Image.GetInstance(width, height, 3, 8, rgb);
+                if (hasActualAlpha) {
+                    var smask = iTextSharp.text.Image.GetInstance(width, height, 1, 8, alpha);
+                    smask.MakeMask();
+                    if (flateLevel is int maskLevel) {
+                        smask.CompressionLevel = maskLevel;
+                    }
+                    image.ImageMask = smask;
+                }
+            }
+
+            if (flateLevel is int level) {
                 image.CompressionLevel = level;
             }
 

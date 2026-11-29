@@ -34,7 +34,6 @@
 
   <ItemGroup>
     <Reference Include="System.Drawing" />
-    <Reference Include="System.Net.Http" />
     <Reference Include="XLua.Mini">
       <HintPath>XLua.Mini.dll</HintPath>
     </Reference>

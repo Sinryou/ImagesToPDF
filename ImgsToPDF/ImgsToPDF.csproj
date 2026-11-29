@@ -34,10 +34,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="System.Net.Http" />
-  </ItemGroup>
-
-  <ItemGroup>
     <!-- 仅用于构建顺序：确保 Core 先构建并执行其 SyncCorePayload 所需产物。
          不产生程序集引用（两进程各自独立），也不将 Core 及其 NuGet 依赖复制到 UI 输出根目录 -->
     <ProjectReference Include="..\ImgsToPDFCore\ImgsToPDFCore.csproj">
